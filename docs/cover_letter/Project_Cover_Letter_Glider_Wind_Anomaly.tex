@@ -37,7 +37,7 @@ I used 14 public cross-country flights from WeGlide (360,155 GPS fixes, 112 flig
 The main findings:
 \begin{itemize}
   \item Using the logged airspeed cuts the wind error by more than half: 0.49\,m/s median error on synthetic flights with known wind, against 1.28\,m/s for the ground-speed fit, and 0.69\,m/s against the flight computers' own wind on 310 real thermals.
-  \item Simple physical cross-sensor rules detect injected sensor faults far better than Isolation Forest (F1 0.58 against 0.08), finding every spike, dropout and frozen sensor.
+  \item An ensemble of physical cross-sensor rules, a phase-aware robust z-score and a slow-fault detector reached the best F1 of 0.58 on injected sensor faults, finding every spike, dropout and frozen sensor. The rules alone (F1 0.45) already clearly outperform Isolation Forest (F1 0.08).
   \item Real data repeatedly exposed gaps in the synthetic tests; each one led to a documented change in the methods.
 \end{itemize}
 
