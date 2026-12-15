@@ -1,0 +1,5 @@
+method,n,vec_err_med,vec_err_p90,speed_bias_med,dir_err_med_deg,dir_err_p90_deg
+A ground-speed fit,310,0.76,1.9,-0.12,5.55,22.48
+B circle drift,253,1.64,5.04,0.18,10.76,57.79
+C airspeed variance (Weinzierl),310,0.77,1.88,-0.11,5.73,22.77
+D airspeed-aided fit,310,0.69,1.77,-0.1,5.09,18.98

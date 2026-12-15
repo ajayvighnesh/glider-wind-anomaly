@@ -1,0 +1,85 @@
+method,threshold,fault,recall_any_point,recall_half_of_fault
+R rules,fixed,pos_spike,0.89,0.89
+R rules,fixed,alt_spike,0.93,0.93
+R rules,fixed,dropout,1.0,1.0
+R rules,fixed,alt_freeze,1.0,1.0
+R rules,fixed,alt_drift,0.75,0.0
+R rules,fixed,tas_freeze,1.0,1.0
+R rules,fixed,tas_bias,0.0,0.0
+M rolling median + MAD,f1,pos_spike,1.0,1.0
+M rolling median + MAD,f1,alt_spike,1.0,1.0
+M rolling median + MAD,f1,dropout,1.0,1.0
+M rolling median + MAD,f1,alt_freeze,1.0,0.61
+M rolling median + MAD,f1,alt_drift,1.0,0.04
+M rolling median + MAD,f1,tas_freeze,1.0,0.2
+M rolling median + MAD,f1,tas_bias,1.0,0.12
+M rolling median + MAD,budget,pos_spike,1.0,1.0
+M rolling median + MAD,budget,alt_spike,1.0,1.0
+M rolling median + MAD,budget,dropout,0.71,0.71
+M rolling median + MAD,budget,alt_freeze,1.0,0.0
+M rolling median + MAD,budget,alt_drift,1.0,0.0
+M rolling median + MAD,budget,tas_freeze,0.6,0.0
+M rolling median + MAD,budget,tas_bias,0.88,0.0
+M2 MAD per flight phase,f1,pos_spike,1.0,1.0
+M2 MAD per flight phase,f1,alt_spike,1.0,1.0
+M2 MAD per flight phase,f1,dropout,0.89,0.89
+M2 MAD per flight phase,f1,alt_freeze,1.0,0.96
+M2 MAD per flight phase,f1,alt_drift,1.0,0.46
+M2 MAD per flight phase,f1,tas_freeze,0.8,0.28
+M2 MAD per flight phase,f1,tas_bias,1.0,0.44
+M2 MAD per flight phase,budget,pos_spike,1.0,1.0
+M2 MAD per flight phase,budget,alt_spike,1.0,1.0
+M2 MAD per flight phase,budget,dropout,0.68,0.68
+M2 MAD per flight phase,budget,alt_freeze,1.0,0.61
+M2 MAD per flight phase,budget,alt_drift,1.0,0.21
+M2 MAD per flight phase,budget,tas_freeze,0.6,0.16
+M2 MAD per flight phase,budget,tas_bias,0.68,0.08
+I Isolation Forest,f1,pos_spike,1.0,1.0
+I Isolation Forest,f1,alt_spike,1.0,1.0
+I Isolation Forest,f1,dropout,1.0,1.0
+I Isolation Forest,f1,alt_freeze,1.0,1.0
+I Isolation Forest,f1,alt_drift,1.0,0.0
+I Isolation Forest,f1,tas_freeze,1.0,1.0
+I Isolation Forest,f1,tas_bias,0.88,0.0
+I Isolation Forest,budget,pos_spike,0.14,0.14
+I Isolation Forest,budget,alt_spike,0.89,0.89
+I Isolation Forest,budget,dropout,0.57,0.57
+I Isolation Forest,budget,alt_freeze,1.0,0.18
+I Isolation Forest,budget,alt_drift,0.75,0.0
+I Isolation Forest,budget,tas_freeze,0.48,0.0
+I Isolation Forest,budget,tas_bias,0.0,0.0
+S slow-fault detector,f1,pos_spike,0.0,0.0
+S slow-fault detector,f1,alt_spike,0.14,0.14
+S slow-fault detector,f1,dropout,0.04,0.04
+S slow-fault detector,f1,alt_freeze,0.68,0.68
+S slow-fault detector,f1,alt_drift,0.86,0.54
+S slow-fault detector,f1,tas_freeze,0.32,0.28
+S slow-fault detector,f1,tas_bias,0.68,0.44
+S slow-fault detector,budget,pos_spike,0.0,0.0
+S slow-fault detector,budget,alt_spike,0.14,0.14
+S slow-fault detector,budget,dropout,0.04,0.04
+S slow-fault detector,budget,alt_freeze,0.68,0.68
+S slow-fault detector,budget,alt_drift,0.86,0.54
+S slow-fault detector,budget,tas_freeze,0.32,0.28
+S slow-fault detector,budget,tas_bias,0.68,0.44
+random baseline,f1,pos_spike,0.43,0.43
+random baseline,f1,alt_spike,0.54,0.54
+random baseline,f1,dropout,0.57,0.57
+random baseline,f1,alt_freeze,1.0,0.0
+random baseline,f1,alt_drift,1.0,0.0
+random baseline,f1,tas_freeze,1.0,0.0
+random baseline,f1,tas_bias,1.0,0.0
+random baseline,budget,pos_spike,0.0,0.0
+random baseline,budget,alt_spike,0.0,0.0
+random baseline,budget,dropout,0.04,0.04
+random baseline,budget,alt_freeze,0.0,0.0
+random baseline,budget,alt_drift,0.11,0.0
+random baseline,budget,tas_freeze,0.08,0.0
+random baseline,budget,tas_bias,0.16,0.0
+E ensemble (R + M2 + S),fixed,pos_spike,1.0,1.0
+E ensemble (R + M2 + S),fixed,alt_spike,1.0,1.0
+E ensemble (R + M2 + S),fixed,dropout,1.0,1.0
+E ensemble (R + M2 + S),fixed,alt_freeze,1.0,1.0
+E ensemble (R + M2 + S),fixed,alt_drift,1.0,0.54
+E ensemble (R + M2 + S),fixed,tas_freeze,1.0,1.0
+E ensemble (R + M2 + S),fixed,tas_bias,0.76,0.44

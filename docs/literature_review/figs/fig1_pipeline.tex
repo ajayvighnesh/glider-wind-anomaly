@@ -1,0 +1,28 @@
+\begin{tikzpicture}[
+  font=\small,
+  stage/.style={draw=vizblue, line width=0.7pt, fill=vizblue!7, rounded corners=3pt,
+               minimum height=1.9cm, text width=2.42cm, align=center, inner sep=3pt},
+  sidebox/.style={draw=vizorange, line width=0.7pt, fill=vizorange!8, rounded corners=3pt,
+               minimum height=1.0cm, align=center, inner sep=4pt},
+  flowarr/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=black!60},
+  aflow/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=vizorange},
+  node distance=0.5cm
+]
+  \node[stage] (data) {\textbf{Flight logs}\\[2pt]{\footnotesize IGC files:\\GNSS, altitude,\\airspeed}};
+  \node[stage, right=of data] (prep) {\textbf{Preprocessing}\\[2pt]{\footnotesize sync, smoothing,\\derivatives}};
+  \node[stage, right=of prep] (seg) {\textbf{Segmentation}\\[2pt]{\footnotesize circling\\vs.\ cruise}};
+  \node[stage, right=of seg] (wind) {\textbf{Wind}\\\textbf{estimation}\\[2pt]{\footnotesize model-free,\\model-based}};
+  \node[stage, right=of wind] (val) {\textbf{Validation}\\[2pt]{\footnotesize synthetic flights,\\ERA5}};
+
+  \foreach \a/\b in {data/prep, prep/seg, seg/wind, wind/val}
+    \draw[flowarr] (\a) -- (\b);
+
+  \path (prep.south) -- (seg.south) coordinate[midway] (mid);
+  \node[sidebox, below=0.8cm of mid, minimum width=5.6cm, text width=, align=center] (anom)
+    {\textbf{Anomaly detection and evaluation}\\[2pt]{\footnotesize rules, robust statistics, Isolation Forest}};
+
+  \draw[aflow] (prep.south) -- (prep.south |- anom.north);
+  \draw[aflow] (seg.south) -- (seg.south |- anom.north);
+  \draw[aflow] (anom.east) -| (wind.south);
+  \node[font=\footnotesize, text=black!65, right=1pt] at ($(wind.south)!0.5!(wind.south |- anom.east)$) {clean data};
+\end{tikzpicture}

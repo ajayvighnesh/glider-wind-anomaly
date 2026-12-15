@@ -1,0 +1,13 @@
+,0
+R rules | fixed,0.5
+M rolling median + MAD | f1,1.349
+M rolling median + MAD | budget,5.396
+M2 MAD per flight phase | f1,3.6285601851852025
+M2 MAD per flight phase | budget,6.623990635011
+I Isolation Forest | f1,0.5055320712152613
+I Isolation Forest | budget,0.6275336393242084
+S slow-fault detector | f1,3.3974851795069703
+S slow-fault detector | budget,3.4163458788670904
+random baseline | f1,0.79973844341078
+random baseline | budget,0.9991924481023085
+E ensemble (R + M2 + S) | fixed,0.5

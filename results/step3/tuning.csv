@@ -1,0 +1,68 @@
+method,thr_dps,win_s,objective,half_s,min_turn_deg,beta,label_dps
+v1 threshold,2.0,15.0,0.9796,,,,
+v1 threshold,2.0,25.0,0.9765,,,,
+v1 threshold,2.0,35.0,0.9583,,,,
+v1 threshold,3.0,15.0,0.9818,,,,
+v1 threshold,3.0,25.0,0.9798,,,,
+v1 threshold,3.0,35.0,0.9704,,,,
+v1 threshold,4.0,15.0,0.983,,,,
+v1 threshold,4.0,25.0,0.981,,,,
+v1 threshold,4.0,35.0,0.9751,,,,
+v1 threshold,5.0,15.0,0.9395,,,,
+v1 threshold,5.0,25.0,0.9448,,,,
+v1 threshold,5.0,35.0,0.9513,,,,
+v1 threshold,6.0,15.0,0.8618,,,,
+v1 threshold,6.0,25.0,0.8764,,,,
+v1 threshold,6.0,35.0,0.8958,,,,
+v1 threshold,8.0,15.0,0.727,,,,
+v1 threshold,8.0,25.0,0.7331,,,,
+v1 threshold,8.0,35.0,0.7344,,,,
+v2 window (Weinzierl),,,0.8283,10.0,60.0,,
+v2 window (Weinzierl),,,0.5098,10.0,90.0,,
+v2 window (Weinzierl),,,0.4087,10.0,120.0,,
+v2 window (Weinzierl),,,0.2876,10.0,150.0,,
+v2 window (Weinzierl),,,0.1717,10.0,180.0,,
+v2 window (Weinzierl),,,0.9266,12.0,60.0,,
+v2 window (Weinzierl),,,0.7985,12.0,90.0,,
+v2 window (Weinzierl),,,0.6297,12.0,120.0,,
+v2 window (Weinzierl),,,0.3954,12.0,150.0,,
+v2 window (Weinzierl),,,0.2973,12.0,180.0,,
+v2 window (Weinzierl),,,0.9412,15.0,60.0,,
+v2 window (Weinzierl),,,0.9108,15.0,90.0,,
+v2 window (Weinzierl),,,0.81,15.0,120.0,,
+v2 window (Weinzierl),,,0.6884,15.0,150.0,,
+v2 window (Weinzierl),,,0.4192,15.0,180.0,,
+v2 window (Weinzierl),,,0.9265,20.0,60.0,,
+v2 window (Weinzierl),,,0.9508,20.0,90.0,,
+v2 window (Weinzierl),,,0.9157,20.0,120.0,,
+v2 window (Weinzierl),,,0.8282,20.0,150.0,,
+v2 window (Weinzierl),,,0.7384,20.0,180.0,,
+v2 window (Weinzierl),,,0.9307,25.0,60.0,,
+v2 window (Weinzierl),,,0.94,25.0,90.0,,
+v2 window (Weinzierl),,,0.9488,25.0,120.0,,
+v2 window (Weinzierl),,,0.9159,25.0,150.0,,
+v2 window (Weinzierl),,,0.8398,25.0,180.0,,
+v3 PELT,,,0.9794,,,20.0,2.0
+v3 PELT,,,0.9823,,,20.0,3.0
+v3 PELT,,,0.9826,,,20.0,4.0
+v3 PELT,,,0.9679,,,20.0,5.0
+v3 PELT,,,0.9806,,,40.0,2.0
+v3 PELT,,,0.9826,,,40.0,3.0
+v3 PELT,,,0.9828,,,40.0,4.0
+v3 PELT,,,0.9751,,,40.0,5.0
+v3 PELT,,,0.9805,,,80.0,2.0
+v3 PELT,,,0.9827,,,80.0,3.0
+v3 PELT,,,0.9828,,,80.0,4.0
+v3 PELT,,,0.9796,,,80.0,5.0
+v3 PELT,,,0.9796,,,160.0,2.0
+v3 PELT,,,0.9801,,,160.0,3.0
+v3 PELT,,,0.9811,,,160.0,4.0
+v3 PELT,,,0.9794,,,160.0,5.0
+v3 PELT,,,0.9771,,,320.0,2.0
+v3 PELT,,,0.979,,,320.0,3.0
+v3 PELT,,,0.979,,,320.0,4.0
+v3 PELT,,,0.9764,,,320.0,5.0
+v3 PELT,,,0.9627,,,640.0,2.0
+v3 PELT,,,0.9676,,,640.0,3.0
+v3 PELT,,,0.9684,,,640.0,4.0
+v3 PELT,,,0.9676,,,640.0,5.0

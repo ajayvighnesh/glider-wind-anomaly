@@ -1,0 +1,364 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[edges]{forest}
+\definecolor{vizblue}{HTML}{257DE0}
+\definecolor{vizorange}{HTML}{F47230}
+\definecolor{vizaqua}{HTML}{00B894}
+\definecolor{vizviolet}{HTML}{6A4CE2}
+\usepackage{float}
+\graphicspath{{figs/}}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.1}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.25}
+
+\title{Wind Estimation and Sensor Anomaly Detection from Glider Flight Logs:\\ A Literature Review}
+\author{Ajay Vignesh Vijayakumar Ambika\\
+\small Otto-von-Guericke University Magdeburg}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This review surveys the methods relevant to two related problems: estimating horizontal wind from the flight logs of soaring aircraft, and detecting anomalies in the underlying sensor time series. For wind estimation, it covers the wind-triangle relation, direct methods that use measured airspeed, model-free methods that exploit circling flight, and model-based state estimation with Kalman filters. For anomaly detection, it covers the standard taxonomies, the main method families, segmentation by change point detection, and evaluation protocols. The review closes with the methods selected for this project and the reasons for selecting them.
+\end{abstract}
+
+\section{Introduction}
+
+Glider flight logs, typically stored in the IGC format \citep{igc}, record a GNSS position, a GNSS altitude and a pressure altitude at intervals of one to several seconds. Some flight computers add further channels, such as true or indicated airspeed, through the extension fields declared in the file header. These logs are publicly available in large numbers, but they are not designed as meteorological measurements: they contain no attitude data, usually no airspeed, irregular sampling and occasional sensor faults.
+
+Two questions follow. First, can the horizontal wind be recovered from such logs with known accuracy? Second, can faulty samples and segments be detected reliably before they corrupt that estimate? This review addresses the first question in Section~\ref{sec:wind}, the second in Sections~\ref{sec:segmentation}--\ref{sec:evaluation}, and summarises the resulting design choices in Section~\ref{sec:synthesis}. Figure~\ref{fig:pipeline} shows how the reviewed topics fit into one processing chain, and Table~\ref{tab:lit} lists all reviewed sources.
+
+All plots in this review use synthetic data generated for illustration. They show the behaviour of the methods discussed; they are not results of this project.
+
+\begin{figure}[!htbp]
+  \centering
+  \input{figs/fig1_pipeline.tex}
+  \caption{Processing chain covered by this review. Anomaly detection runs on the preprocessed data and on the segmented phases, so faulty samples are removed before wind estimation.}
+  \label{fig:pipeline}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{Overview of the reviewed literature.}
+\label{tab:lit}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.4cm}p{1.95cm}LL@{}}
+\toprule
+Source & Type & Topic & Used for \\
+\midrule
+\citet{weinzierl2016} & Article & Wind from circling GNSS tracks of birds & Circling detection, wind method, validation \\
+\citet{akos2008} & Article & Bird vs.\ human soaring, OLC tracks & Envelope method, sampling rate \\
+\citet{langelaan2011} & Article & Wind estimation for small UAVs & Wind triangle, error analysis \\
+\citet{ahmed2024} & Review & Indirect wind estimation & Model-free vs.\ model-based taxonomy \\
+\citet{cho2011} & Article & EKF wind and airspeed calibration & Model-based extension \\
+\citet{hersbach2020} & Data & ERA5 reanalysis & Real-world reference wind \\
+\citet{savitzky1964} & Article & Polynomial smoothing and differentiation & Derivatives of GNSS positions \\
+\citet{hyndman2021} & Textbook & Time-series graphics, decomposition, smoothing & EDA, residual-based detection \\
+\citet{truong2020}; \citet{killick2012} & Review; article & Change point detection, PELT & Circling vs.\ cruise segmentation \\
+\citet{chandola2009} & Survey & Anomaly detection taxonomy & Point, contextual, collective anomalies \\
+\citet{blazquez2021} & Review & Time-series outlier detection & Taxonomy, method families \\
+\citet{leys2013} & Article & Median absolute deviation & Robust detector \\
+\citet{liu2008} & Article & Isolation Forest & ML detector \\
+\citet{basora2019} & Review & Anomaly detection in aviation & Domain context, lack of labels \\
+\citet{kim2022} & Article & Evaluation of time-series anomaly detection & Scoring protocol \\
+\citet{igc} & Specification & IGC flight recorder format & Data format \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Wind estimation}
+\label{sec:wind}
+
+\subsection{The wind triangle}
+
+All methods reviewed here rest on the same kinematic relation. The velocity of the aircraft over the ground, $\mathbf{v}_g$, is the sum of its velocity relative to the air, $\mathbf{v}_a$, and the wind, $\mathbf{w}$:
+\begin{equation}
+  \mathbf{v}_g = \mathbf{v}_a + \mathbf{w}.
+  \label{eq:triangle}
+\end{equation}
+GNSS provides $\mathbf{v}_g$ directly or by differentiating position (Figure~\ref{fig:triangle}). The methods differ in how they obtain or eliminate the unknown air-relative velocity $\mathbf{v}_a$. Following \citet{ahmed2024}, they are grouped as \emph{direct} methods, which measure $\mathbf{v}_a$ with air-data sensors, and \emph{indirect} methods, which use the aircraft itself as the sensor. Indirect methods are further split into model-free and model-based approaches (Figure~\ref{fig:taxonomy}).
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{minipage}{0.36\textwidth}
+    \centering
+    \input{figs/fig3_wind_triangle.tex}
+    \caption{The wind triangle.}
+    \label{fig:triangle}
+  \end{minipage}\hfill
+  \begin{minipage}{0.60\textwidth}
+    \small
+    The ground velocity measured by GNSS is the vector sum of the air-relative velocity and the wind. Without an airspeed sensor, only $\mathbf{v}_g$ is known at each sample, so one sample cannot separate $\mathbf{v}_a$ from $\mathbf{w}$. Circling solves this: as $\mathbf{v}_a$ rotates through all headings at nearly constant magnitude, the wind appears as a constant offset of the rotating vector.
+  \end{minipage}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \input{figs/fig2_taxonomy.tex}
+  \caption{Taxonomy of wind estimation methods, following the direct/indirect and model-free/model-based split of \citet{ahmed2024}.}
+  \label{fig:taxonomy}
+\end{figure}
+
+\subsection{Direct methods}
+
+When airspeed and attitude are measured, $\mathbf{v}_a$ is known and Equation~\eqref{eq:triangle} gives the wind at every time step. \citet{langelaan2011} compare this direct approach with a dynamics-based alternative for small unmanned aircraft and recommend the direct approach, since the dynamics-based one requires an accurate aircraft model and numerical differentiation of noisy GNSS data. Their error analysis shows that the wind error is dominated by errors in airspeed and attitude rather than by GNSS error, and grows with airspeed. Simulated mean wind errors of roughly 0.3--0.5~m/s agreed with their predicted error. Two points carry over to glider logs. Raw airspeed channels must be checked for calibration before use, and position data should be smoothed before it is differentiated.
+
+\subsection{Model-free methods based on circling}
+
+Most glider logs contain no airspeed. In that case the wind becomes observable only when the aircraft changes heading, because a sustained turn samples all headings while airspeed and wind stay approximately constant. Thermal soaring provides exactly this condition. Four model-free estimators follow from it.
+
+\paragraph{Ground-speed fit.} In a steady circle with constant airspeed $V$, ground speed varies sinusoidally with track angle $\theta$:
+\begin{equation}
+  |\mathbf{v}_g|(\theta) \approx V + W\cos(\theta - \theta_w),
+  \label{eq:sine}
+\end{equation}
+where $W$ and $\theta_w$ are the wind speed and the downwind direction. A least-squares fit over one or more circles yields the wind.
+
+\paragraph{Circle drift.} Fitting a circle to each turn and tracking the motion of the centres between successive turns gives the drift of the air mass, which equals the wind vector.
+
+\paragraph{Velocity envelope.} \citet{akos2008} separate thermalling from gliding in bird and paraglider tracks, including tracks from the OnlineContest. During thermalling they take the local maxima and minima of each horizontal velocity component, fit smoothed curves through them, and average the two curves to obtain the wind as a function of time. They also note that many contest tracks are logged only every 3--5~s, which degrades the resolution of individual circles.
+
+\paragraph{Airspeed-variance minimisation.} \citet{weinzierl2016} estimate wind from high-rate GNSS tracks of soaring white storks. Circling is detected in sliding windows of 19 fixes by requiring turn angles of consistent sign, more than $180^\circ$ of turn on each side of the window centre, and a positive mean climb rate. Within each window the wind is chosen so that the implied airspeed, $\mathbf{v}_g - \mathbf{w}$, is as constant as possible, using an autoregressive model of airspeed and numerical optimisation. The estimates are validated by agreement between birds circling close together and by comparison with reanalysis wind. The authors point out that systematic changes of airspeed within a circle bias the estimate, an assumption that Equation~\eqref{eq:sine} shares.
+
+Figure~\ref{fig:circling} illustrates the first two estimators on a simulated glider circling at 25~m/s airspeed with a 64~m radius, in a wind of 4~m/s from $250^\circ$, with 1.5~m GNSS noise and 1~s sampling. The ground-speed fit recovers 3.95~m/s from $250.0^\circ$ and the circle drift 3.98~m/s from $250.2^\circ$. Under these ideal assumptions both are accurate; real thermals, with varying airspeed and wind, are harder.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig4_circling.pdf}
+  \caption{Two model-free estimators on a simulated circling flight. (a) Circle centres, fitted turn by turn, move with the wind. (b) Ground speed varies sinusoidally with track angle; the fit of Equation~\eqref{eq:sine} gives wind speed and direction.}
+  \label{fig:circling}
+\end{figure}
+
+\subsection{Model-based state estimation}
+
+Kalman filters estimate wind continuously as part of the aircraft state. \citet{cho2011} use an extended Kalman filter (EKF) with only GNSS velocity and pitot airspeed as inputs. The state holds the wind vector and an airspeed scale factor, so the filter calibrates the airspeed sensor and estimates the wind together. As in the circling methods, heading changes are necessary: in straight flight, wind and airspeed error cannot be separated. Model-based filters can also track wind between thermals, which per-circle methods cannot. In their tutorial review, \citet{ahmed2024} report that a plain Kalman filter performs about as well as extended or unscented variants in mild turbulence, while the nonlinear filters perform better in strong disturbances; they also note that EKFs are sensitive to initialisation and noise settings, and that model uncertainty remains an open problem.
+
+\subsection{Reference data for validation}
+
+Independent wind measurements along a glider track are rarely available. The ERA5 reanalysis \citep{hersbach2020} provides hourly wind on pressure levels at about 31~km horizontal resolution and is a common reference, as in \citet{weinzierl2016}. Because a reanalysis cannot resolve local or convective variability, agreement with it is a plausibility check rather than ground truth. Synthetic flights with a known, imposed wind provide true error measurements. In this project, the copy of ERA5 offered by the Open-Meteo service contains no pressure-level wind, so the ECMWF IFS analysis at 0.25$^\circ$ from the same service (Historical Forecast API) is used as the model reference instead; it is the same kind of model wind, from the operational analysis rather than the reanalysis.
+
+\begin{table}[!htbp]
+\centering
+\caption{Wind estimation methods for soaring aircraft.}
+\label{tab:wind}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.6cm}p{2.3cm}LL@{}}
+\toprule
+Method & Inputs & Key assumption & Strength / weakness \\
+\midrule
+Direct wind triangle \citep{langelaan2011} & GNSS velocity, airspeed, attitude & Calibrated air-data sensors & Works in any flight phase / unavailable without airspeed; airspeed error dominates \\
+Ground-speed fit & GNSS only & Constant airspeed and wind over the circle & Simple, closed form / biased by airspeed changes within the circle \\
+Circle drift & GNSS only & Repeated, regular circles & Intuitive, robust to speed changes / needs several clean turns \\
+Velocity envelope \citep{akos2008} & GNSS only & Regular oscillation of velocity components & Gives wind as a function of time / sensitive to sampling rate \\
+Airspeed-variance minimisation \citep{weinzierl2016} & GNSS only & Airspeed nearly constant within a window & Statistically principled, gives uncertainty / requires optimisation and steady turns \\
+EKF \citep{cho2011,ahmed2024} & GNSS velocity, pitot airspeed & Heading changes; correct noise model & Continuous, calibrates airspeed / sensitive to tuning and initialisation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data characteristics and segmentation}
+\label{sec:segmentation}
+
+\subsection{Sampling and smoothing}
+
+IGC logs are sampled irregularly and often at low rates. \citet{akos2008} show that intervals of 5~s or more lose the shape of individual circles, so the sampling interval must be checked for each file (Figure~\ref{fig:sampling}a). Standard time-series graphics \citep{hyndman2021} support this check during exploratory analysis. The autocorrelation function (ACF) of ground speed during circling, for instance, peaks at a lag equal to the circle period (Figure~\ref{fig:sampling}b). A clear peak confirms that the sampling rate resolves the circles; a flat ACF suggests it does not.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig5_sampling_acf.pdf}
+  \caption{Effect of sampling rate. (a) The same two circles logged every 1~s and every 5~s; at 5~s the circle shape is lost. (b) The ACF of ground speed while circling peaks at the circle period (16~s); the grey band marks approximate 95\% limits for white noise.}
+  \label{fig:sampling}
+\end{figure} Speed, track angle and turn rate are derivatives of noisy positions. Savitzky--Golay filters \citep{savitzky1964} fit low-order polynomials in a moving window and return a smoothed value and its derivatives together, which suits this step.
+
+\subsection{Separating circling from cruise}
+
+Circling detection is usually rule-based, with thresholds on turn rate and duration \citep{weinzierl2016,akos2008}. Change point detection offers a more general alternative. \citet{truong2020} describe offline change point methods by three components: a cost function that measures how well one model fits a segment, a search method, and a constraint on the number of changes. Among search methods, PELT \citep{killick2012} finds the exact optimum under a linear penalty in close to linear time, while binary segmentation and window-based methods are faster approximations. Applied to smoothed turn rate, change point detection provides a data-driven check on threshold-based segmentation (Figure~\ref{fig:segmentation}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig6_segmentation.pdf}
+  \caption{Segmenting a simulated flight into cruise and circling. A threshold rule on smoothed turn rate (8$^\circ$/s held over 25~s) and PELT change point detection \citep{killick2012} both recover the two circling phases; PELT places the boundaries more precisely.}
+  \label{fig:segmentation}
+\end{figure}
+
+\section{Anomaly detection in time series}
+\label{sec:anomaly}
+
+\subsection{Taxonomy}
+
+\citet{chandola2009} distinguish point anomalies, contextual anomalies (values unusual only in their context) and collective anomalies (groups of values unusual together). \citet{blazquez2021} classify time-series methods by input type (univariate or multivariate), outlier type (point, subsequence or whole series) and the nature of the method. They also separate outliers as unwanted data, to be cleaned, from outliers as events of interest. In flight logs, a GNSS position spike is a point outlier, a frozen or drifting sensor is a subsequence outlier, and a faulty logger produces an outlier series. A climb of several metres per second is normal while circling but suspicious in straight glide, which makes it a contextual anomaly and motivates separate treatment of flight phases. Figure~\ref{fig:anomaly} shows the point and subsequence types on a simulated altitude series.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig7_anomaly_types.pdf}
+  \caption{Fault types and two simple detectors on a simulated altitude series. (a) Three point spikes, a frozen sensor and a slow drift are injected. (b) A rolling median with MAD scaling (window 31~s, threshold 3.5) flags the spikes; a rule on zero change over at least 5~s flags the freeze. Neither detects the slow drift until it ends, which shows why several detector types are needed.}
+  \label{fig:anomaly}
+\end{figure}
+
+\subsection{Method families}
+
+\paragraph{Model-based methods.} These compare each observation with an expected value and flag large residuals. \citet{blazquez2021} distinguish \emph{estimation} models, which use past and future values and suit offline analysis, from \emph{prediction} models, which use only past values and can run in real time. Decomposition and exponential smoothing \citep{hyndman2021} supply both: the remainder of a decomposition and the one-step forecast error of exponential smoothing serve as anomaly scores. A rolling median with the median absolute deviation (MAD) as scale is a robust estimation-based detector \citep{leys2013}.
+
+\paragraph{Density- and distance-based methods.} These flag points with few neighbours, for example with $k$-nearest neighbours or local outlier factor. \citet{basora2019} review their use on aviation data, alongside statistical and reconstruction-based methods.
+
+\paragraph{Isolation-based methods.} Isolation Forest \citep{liu2008} isolates observations with random axis-parallel splits. Anomalies, being few and different, are isolated after fewer splits, and the average path length over many trees gives the score. The method is fast and avoids distance computations, but it treats samples as independent, so temporal structure must be encoded in the features, for example as rolling statistics or changes in speed and turn rate.
+
+\paragraph{Domain constraints.} Physically impossible values, such as accelerations beyond the aircraft's capability or gaps in the time stamps, can be flagged by explicit rules. Such rules are interpretable and need no training, which matters because labelled anomalies are scarce in aviation data \citep{basora2019}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Anomaly detection families for flight-log time series.}
+\label{tab:anomaly}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.0cm}p{2.6cm}LL@{}}
+\toprule
+Family & Typical outlier type & Strength & Weakness \\
+\midrule
+Physical rules & Point, gaps & Interpretable, no training & Only catches violations of known limits \\
+Rolling median + MAD \citep{leys2013,blazquez2021} & Point & Robust, simple, offline estimation & Window and threshold need tuning \\
+Forecast residuals \citep{hyndman2021} & Point, subsequence & Online (prediction-based) & Slow drift can be absorbed by the model \\
+Change point detection \citep{truong2020} & Subsequence & Finds regime shifts such as freezes or drift & Penalty choice strongly affects results \\
+Isolation Forest \citep{liu2008} & Point, multivariate & Fast, no distance computation & No notion of time; needs engineered features \\
+Density/distance \citep{basora2019} & Point, contextual & Captures local structure & Costly in high dimensions; scale-sensitive \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Evaluation of anomaly detectors}
+\label{sec:evaluation}
+
+Labelled faults are rarely available in flight data \citep{basora2019}. A common remedy is to inject synthetic faults with known positions into clean data and measure detection performance. The scoring protocol matters. \citet{kim2022} show that the widely used point-adjust protocol, which credits an entire anomalous segment when any single point in it is detected, inflates F1 scores so strongly that random anomaly scores can appear competitive. They propose PA\%K, which requires a minimum fraction $K$ of a segment to be detected, and recommend comparison against a random baseline. Point-wise and event-wise scores should therefore be reported together, never point-adjusted scores alone.
+
+Figure~\ref{fig:pak} reproduces the effect on simulated labels in which 16\% of samples belong to 25 anomalous segments. A detector that outputs uniformly random scores reaches a best F1 of 0.95 under point-adjust, but only 0.24 under point-wise scoring.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{fig8_pak.pdf}
+  \caption{Best achievable F1 of a random detector under PA\%K, as a function of $K$. Point-adjust ($K=0$) makes random scores look excellent; the score falls as more of each segment must be detected.}
+  \label{fig:pak}
+\end{figure}
+
+\section{Synthesis and selected methods}
+\label{sec:synthesis}
+
+The literature supports the following design for this project.
+\begin{enumerate}
+  \item \textbf{Preprocessing.} Check the sampling interval of every log, align GNSS and any airspeed channel on a common time base, and smooth before differentiating \citep{akos2008,langelaan2011,savitzky1964}.
+  \item \textbf{Segmentation.} A rule-based circling detector following \citet{weinzierl2016}, checked against PELT change point detection \citep{truong2020,killick2012}.
+  \item \textbf{Wind estimation.} Several model-free estimators compared on the same thermals: the ground-speed fit, circle drift and airspeed-variance minimisation, plus the direct wind triangle where airspeed is logged. Agreement between independent estimators serves as an internal consistency check.
+  \item \textbf{Validation.} Synthetic flights with known wind for true error and sensitivity analysis; model wind (ERA5, \citealp{hersbach2020}, or an operational analysis) as a plausibility check on real flights.
+  \item \textbf{Anomaly detection.} Physical rules, rolling median with MAD, and Isolation Forest on time-aware features, applied separately to circling and cruise phases because their normal behaviour differs \citep{chandola2009,blazquez2021,liu2008}.
+  \item \textbf{Evaluation.} Injected faults of known type and size, scored point-wise and event-wise against a random baseline \citep{kim2022}.
+\end{enumerate}
+
+Two limitations remain open. The circling methods assume constant airspeed within a turn, which gliders do not hold exactly. Per-thermal estimates also leave the wind unobserved during cruise. A Kalman filter of the type described by \citet{cho2011} addresses both and is the natural extension of this work.
+
+\begin{thebibliography}{99}
+
+\bibitem[{\'A}kos et~al.(2008)]{akos2008}
+{\'A}kos, Z., Nagy, M., \& Vicsek, T. (2008).
+Comparing bird and human soaring strategies.
+\textit{Proceedings of the National Academy of Sciences}, 105(11), 4139--4143.
+
+\bibitem[Ahmed et~al.(2024)]{ahmed2024}
+Ahmed, Z., Halefom, M.~H., \& Woolsey, C.~A. (2024).
+A tutorial review of indirect wind estimation methods using small uncrewed air vehicles.
+\textit{Journal of Aerospace Information Systems}, 21(8), 667--683.
+\url{https://doi.org/10.2514/1.I011345}
+
+\bibitem[Basora et~al.(2019)]{basora2019}
+Basora, L., Olive, X., \& Dubot, T. (2019).
+Recent advances in anomaly detection methods applied to aviation.
+\textit{Aerospace}, 6(11), 117.
+
+\bibitem[Bl{\'a}zquez-Garc{\'i}a et~al.(2021)]{blazquez2021}
+Bl{\'a}zquez-Garc{\'i}a, A., Conde, A., Mori, U., \& Lozano, J.~A. (2021).
+A review on outlier/anomaly detection in time series data.
+\textit{ACM Computing Surveys}, 54(3), 1--33.
+
+\bibitem[Chandola et~al.(2009)]{chandola2009}
+Chandola, V., Banerjee, A., \& Kumar, V. (2009).
+Anomaly detection: A survey.
+\textit{ACM Computing Surveys}, 41(3), 1--58.
+
+\bibitem[Cho et~al.(2011)]{cho2011}
+Cho, A., Kim, J., Lee, S., \& Kee, C. (2011).
+Wind estimation and airspeed calibration using a UAV with a single-antenna GPS receiver and pitot tube.
+\textit{IEEE Transactions on Aerospace and Electronic Systems}, 47(1), 109--117.
+
+\bibitem[FAI(n.d.)]{igc}
+F{\'e}d{\'e}ration A{\'e}ronautique Internationale (FAI).
+\textit{Technical Specification for IGC-Approved GNSS Flight Recorders}.
+FAI Gliding Commission (IGC).
+
+\bibitem[Hersbach et~al.(2020)]{hersbach2020}
+Hersbach, H., et~al. (2020).
+The ERA5 global reanalysis.
+\textit{Quarterly Journal of the Royal Meteorological Society}, 146(730), 1999--2049.
+
+\bibitem[Hyndman \& Athanasopoulos(2021)]{hyndman2021}
+Hyndman, R.~J., \& Athanasopoulos, G. (2021).
+\textit{Forecasting: Principles and Practice} (3rd ed.).
+OTexts. \url{https://otexts.com/fpp3/}
+
+\bibitem[Killick et~al.(2012)]{killick2012}
+Killick, R., Fearnhead, P., \& Eckley, I.~A. (2012).
+Optimal detection of changepoints with a linear computational cost.
+\textit{Journal of the American Statistical Association}, 107(500), 1590--1598.
+
+\bibitem[Kim et~al.(2022)]{kim2022}
+Kim, S., Choi, K., Choi, H.-S., Lee, B., \& Yoon, S. (2022).
+Towards a rigorous evaluation of time-series anomaly detection.
+\textit{Proceedings of the AAAI Conference on Artificial Intelligence}, 36(7), 7194--7201.
+
+\bibitem[Langelaan et~al.(2011)]{langelaan2011}
+Langelaan, J.~W., Alley, N., \& Neidhoefer, J. (2011).
+Wind field estimation for small unmanned aerial vehicles.
+\textit{Journal of Guidance, Control, and Dynamics}, 34(4), 1016--1030.
+
+\bibitem[Leys et~al.(2013)]{leys2013}
+Leys, C., Ley, C., Klein, O., Bernard, P., \& Licata, L. (2013).
+Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median.
+\textit{Journal of Experimental Social Psychology}, 49(4), 764--766.
+
+\bibitem[Liu et~al.(2008)]{liu2008}
+Liu, F.~T., Ting, K.~M., \& Zhou, Z.-H. (2008).
+Isolation forest.
+In \textit{Proceedings of the 8th IEEE International Conference on Data Mining (ICDM)}, 413--422.
+
+\bibitem[Savitzky \& Golay(1964)]{savitzky1964}
+Savitzky, A., \& Golay, M.~J.~E. (1964).
+Smoothing and differentiation of data by simplified least squares procedures.
+\textit{Analytical Chemistry}, 36(8), 1627--1639.
+
+\bibitem[Truong et~al.(2020)]{truong2020}
+Truong, C., Oudre, L., \& Vayatis, N. (2020).
+Selective review of offline change point detection methods.
+\textit{Signal Processing}, 167, 107299.
+
+\bibitem[Weinzierl et~al.(2016)]{weinzierl2016}
+Weinzierl, R., Bohrer, G., Kranstauber, B., Fiedler, W., Wikelski, M., \& Flack, A. (2016).
+Wind estimation based on thermal soaring of birds.
+\textit{Ecology and Evolution}, 6(24), 8706--8718.
+
+\end{thebibliography}
+
+\end{document}

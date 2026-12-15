@@ -1,0 +1,5 @@
+,0
+v1 threshold,"{'thr_dps': 4, 'win_s': 15}"
+v2 window (Weinzierl),"{'half_s': 20, 'min_turn_deg': 90}"
+v3 PELT,"{'beta': 80, 'label_dps': 4}"
+v4 consensus (v1 and v3),"{'p1': {'thr_dps': 4, 'win_s': 15}, 'p3': {'beta': 80, 'label_dps': 4}}"

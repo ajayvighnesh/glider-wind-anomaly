@@ -1,0 +1,33 @@
+\providecommand{\tbox}[3]{\parbox{#1}{\raggedright #2\\[1pt]{\footnotesize #3}}}
+\begin{forest}
+  for tree={
+    grow'=0,
+    font=\small,
+    draw, line width=0.7pt, rounded corners=3pt,
+    anchor=west, child anchor=west, parent anchor=east,
+    inner xsep=5pt, inner ysep=4pt,
+    l sep=7mm, s sep=2mm,
+    edge={line width=0.7pt, draw=black!50},
+  },
+  forked edges,
+  where level=0{draw=vizblue, fill=vizblue!8}{},
+  where level=1{draw=vizaqua, fill=vizaqua!9}{},
+  where level=2{draw=vizviolet, fill=vizviolet!7}{},
+  where n children=0{draw=black!35, fill=white}{},
+  [{\parbox{2.3cm}{\raggedright\textbf{Wind estimation from flight data}}}
+    [{\tbox{2.5cm}{\textbf{Direct}}{air-data sensors measure $\mathbf{v}_a$}}
+      [{\tbox{4.7cm}{Wind triangle per sample}{\citet{langelaan2011}}}]
+    ]
+    [{\tbox{2.5cm}{\textbf{Indirect}}{the aircraft itself is the sensor}}
+      [{\tbox{2.6cm}{\textbf{Model-free}}{needs heading changes (circling)}}
+        [{\tbox{4.7cm}{Ground-speed fit}{sine fit of Eq.~\eqref{eq:sine}}}]
+        [{\tbox{4.7cm}{Circle drift}{motion of fitted circle centres}}]
+        [{\tbox{4.7cm}{Velocity envelope}{\citet{akos2008}}}]
+        [{\tbox{4.7cm}{Airspeed-variance minimisation\hfill}{\citet{weinzierl2016}}}]
+      ]
+      [{\tbox{2.6cm}{\textbf{Model-based}}{dynamics model with a state filter}}
+        [{\tbox{4.7cm}{Kalman filter, EKF, UKF}{\citet{cho2011}; \citet{ahmed2024}}}]
+      ]
+    ]
+  ]
+\end{forest}

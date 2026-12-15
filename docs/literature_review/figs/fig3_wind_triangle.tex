@@ -1,0 +1,11 @@
+\begin{tikzpicture}[scale=0.95, font=\small,
+  vec/.style={-{Stealth[length=2.8mm]}, line width=1.2pt}]
+  \coordinate (O) at (0,0);
+  \coordinate (A) at (2.6,1.8);
+  \coordinate (G) at (4.0,0.95);
+  \draw[vec, vizblue] (O) -- node[above left=0pt, text=black] {$\mathbf{v}_a$ (air)} (A);
+  \draw[vec, vizorange] (A) -- node[above right=0pt, text=black] {$\mathbf{w}$ (wind)} (G);
+  \draw[vec, black!85] (O) -- node[below=4pt, sloped, text=black] {$\mathbf{v}_g$ (ground, GNSS)} (G);
+  \fill (O) circle (1.3pt);
+  \node at (2.0,-1.1) {$\mathbf{v}_g = \mathbf{v}_a + \mathbf{w}$};
+\end{tikzpicture}

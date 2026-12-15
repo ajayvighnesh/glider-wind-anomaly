@@ -1,0 +1,436 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\definecolor{vizblue}{HTML}{257DE0}
+\definecolor{vizorange}{HTML}{F47230}
+\graphicspath{{../../reports/figures/}{figs/}}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.1}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.2}
+
+\title{Wind Estimation and Sensor Anomaly Detection\\from Glider Flight Logs\\[4pt]\large Project Report}
+\author{Ajay Vignesh Vijayakumar Ambika\\
+\small Otto-von-Guericke University Magdeburg}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Glider flight logs record position, altitude and, on modern flight computers, true airspeed, but they are not designed as meteorological measurements. This project estimates the horizontal wind from such logs and detects faulty sensor data in them. On 14 public cross-country flights (360,155 fixes, 112 flight hours, from Spain, the United Kingdom, Namibia and South Africa), circling phases are detected with a threshold rule and PELT change point detection, tuned on synthetic flights (F1 = 0.99 on held-out synthetic flights). Four wind estimators are compared on 503 thermals. An airspeed-aided fit, which uses the logged airspeed magnitude as a constraint, has the lowest error on synthetic flights with known wind (median 0.49~m/s against 1.25--1.28~m/s for the two constant-airspeed methods) and the closest agreement with the flight computers' own wind (0.69~m/s). On real data, the error of the constant-airspeed methods grows with the airspeed variation inside a thermal, which confirms a limitation noted in the literature. For anomaly detection, seven fault types were injected into the real flights. An ensemble of physical rules, a phase-aware robust z-score and a slow-fault detector reached a point-wise F1 of 0.58 at 6 alarms per flight hour on held-out flights; Isolation Forest did not beat simple rules. Comparison with ECMWF model wind shows no large bias, but differences of about 2.7~m/s, close to the 2.1~m/s by which nearby gliders differ, limit what the model comparison can show.
+\end{abstract}
+
+\section{Introduction}
+
+A glider in a thermal circles in rising air that drifts with the wind. Its GNSS track therefore contains information about the wind, and thousands of public flight logs could, in principle, serve as wind observations. Two problems stand in the way. The logs contain no heading and, on most recorders, no airspeed, so the wind must be inferred from the motion alone. And the logs contain sensor faults (position jumps, frozen sensors, gaps) that corrupt any estimate.
+
+This project addresses both problems on real flight data. The literature review \citep{litreview} sets out the methods; this report describes their implementation and evaluation. The work makes five contributions:
+\begin{enumerate}
+  \item a parser for IGC files that decodes all extension channels written by LXNAV flight computers, including true airspeed and the computer's own wind estimate (Section~\ref{sec:data});
+  \item a preprocessing chain whose derivatives are checked against the logger's own ground speed (Section~\ref{sec:prep});
+  \item four circling detectors and four wind estimators, tuned and tested on synthetic flights with known truth and applied to 503 real thermals (Sections~\ref{sec:circling}--\ref{sec:wind});
+  \item an anomaly-detection benchmark with seven injected fault types, honest scoring and an alarm budget (Section~\ref{sec:anomaly});
+  \item robustness sweeps and a comparison with independent model wind (Section~\ref{sec:validation}).
+\end{enumerate}
+Figure~\ref{fig:pipeline} shows the processing chain. All code, data and results are in the accompanying repository, and one script reproduces every number in this report (Appendix~\ref{app:repro}).
+
+\begin{figure}[!htbp]
+  \centering
+  \input{figs/pipeline.tex}
+  \caption{Processing chain. Numbers refer to the project steps.}
+  \label{fig:pipeline}
+\end{figure}
+
+\section{Data}
+\label{sec:data}
+
+Fourteen public flights were downloaded from WeGlide (Table~\ref{tab:flights}): six from 1 August 2026 (Spain and United Kingdom), three from 12 December 2026 and five from 15 December 2026 (Namibia and South Africa). They were chosen for long thermal flights, a mix of glider types and loggers, and several gliders flying on the same day in the same area. Flights that could not be downloaded (protected flights) were skipped. Flights are referred to by a code (F01--F14) and their WeGlide flight ID, under which each can be viewed at \texttt{weglide.org/flight/<ID>}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Flights used, identified by a code and the WeGlide flight ID. TAS = true airspeed logged; FC wind = number of wind records from the flight computer.}
+\label{tab:flights}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}llllllrrcr@{}}
+\toprule
+Code & WeGlide & Date & Site & Glider & Logger & Fix (s) & Hours & TAS & FC wind \\
+\midrule
+F01 & 1184272 & 01/08 & Lasham & ASH 25 & LXNAV LX9050 & 1 & 9.6 & yes & 18,390 \\
+F02 & 1184345 & 01/08 & Villacast{\'i}n & Ventus 2cxM & LXNAV LX9070F & 1 & 9.6 & yes & 185 \\
+F03 & 1184353 & 01/08 & Fuentemilanos & Arcus M & LXNAV LX9070 & 1 & 9.3 & yes & 26,439 \\
+F04 & 1184228 & 01/08 & Bidford & ASW 20 & LXNAV LX9070 & 1 & 9.8 & yes & 24,992 \\
+F05 & 1184218 & 01/08 & Fuentemilanos & ASW 19B & Flarm IGC & 4 & 7.9 & no & 0 \\
+F06 & 1184325 & 01/08 & Villacast{\'i}n & ASH 26E & LXNAV LX9050F & 1 & 9.5 & yes & 184 \\
+F07 & 1269792 & 12/12 & Bitterwasser & Arcus M & LXNAV LX9070 & 1 & 9.0 & yes & 25,875 \\
+F08 & 1269787 & 12/12 & Bitterwasser & JS5 24m & LXNAV LX9000 & 1 & 8.6 & yes & 166 \\
+F09 & 1269775 & 12/12 & Kiripotib & Arcus M & LXNAV LX9070 & 1 & 8.3 & yes & 18,819 \\
+F10 & 1270568 & 15/12 & Bitterwasser & Arcus M & LXNAV LX9070 & 1 & 6.8 & yes & 20,642 \\
+F11 & 1270555 & 15/12 & Veronica & HpH 304 MS & LXNAV LX9070 & 2 & 5.9 & yes & 110 \\
+F12 & 1270571 & 15/12 & Douglas Backhouse & JS3 18m & LXNAV LX9070 & 1 & 5.9 & yes & 14,144 \\
+F13 & 1270567 & 15/12 & Worcester & Arcus M & LXNAV LX9000 & 2 & 4.9 & yes & 7,439 \\
+F14 & 1270572 & 15/12 & Bitterwasser & Arcus M & Naviter Oudie N & 1 & 6.7 & no & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+An IGC file stores one fix per record (B record): time, latitude, longitude, pressure altitude and GNSS altitude \citep{igc}. Extra channels are declared in the header (I record) by their byte positions. The LXNAV files carry engine noise, true airspeed, ground speed, track, vario, outside air temperature, netto vario and acceleration. A second, lower-rate record type (K records, declared in the J record) holds the flight computer's wind direction and speed. The parser reads every channel from the declared positions; the scale factors were checked for plausibility (wind speed is logged in 0.01~km/h when the field has five digits). In total the data hold 360,155 fixes over 112 flight hours. Twelve flights log airspeed and nine log the flight computer's wind densely.
+
+\section{Methods}
+
+\subsection{Preprocessing}
+\label{sec:prep}
+
+Duplicate and backward time stamps and fixes flagged invalid by the logger are removed (222 fixes). Engine runs are detected where the engine-noise or propulsion channel stays above 500 (of 999) for at least 10~s, and removed together with the following 60~s. Requiring a minimum duration was necessary: short noise bursts from airbrakes or vents had flagged up to 81 minutes of one flight as engine running. Each flight is then resampled to a regular grid at the logger's own interval, interpolating gaps of at most 10~s.
+
+Velocities and accelerations are computed with Savitzky--Golay filters \citep{savitzky1964} (window of about 9~s, polynomial order 2) applied to latitude and longitude, then scaled to metres with the local Earth radius. From these follow ground speed, track, turn rate and, from the pressure altitude, climb rate. The flight computer's wind records are attached to the grid by time (last value within 60~s).
+
+\subsection{Circling detection}
+\label{sec:circling}
+
+Four detectors were compared:
+\begin{description}
+  \item[v1 threshold:] rolling median of the absolute turn rate above a threshold;
+  \item[v2 window rule:] after \citet{weinzierl2016}: consistent turn direction and a minimum amount of turn on each side of the window centre;
+  \item[v3 PELT:] optimal change points \citep{killick2012} in the signed turn rate with a squared-error cost, segments labelled circling if their mean absolute turn rate exceeds a threshold;
+  \item[v4 consensus:] circling only where v1 and v3 agree.
+\end{description}
+All detectors bridge gaps shorter than 10~s and drop segments shorter than 30~s. The PELT library \texttt{ruptures} \citep{truong2020} was too slow for flights of 30,000 samples (more than two minutes for one flight), so a vectorised PELT for the squared-error cost was written; it takes under one second per flight.
+
+The parameters were tuned by grid search on ten synthetic flights and evaluated on ten other synthetic flights. The synthetic generator (Section~\ref{sec:synth}) produces known circling phases. Whenever the best value lay at the edge of a grid, the grid was extended. Tuned values: v1 threshold 4~$^\circ$/s with a 15~s window; v2 half-window 20~s with at least 90$^\circ$ of turn per side; v3 penalty factor 80 and label threshold 4~$^\circ$/s.
+
+\subsection{Wind estimation}
+\label{sec:wind}
+
+The ground velocity $\mathbf{v}_g$ is the sum of the air-relative velocity $\mathbf{v}_a$ and the wind $\mathbf{w}$:
+\begin{equation}
+  \mathbf{v}_g = \mathbf{v}_a + \mathbf{w}.
+  \label{eq:triangle}
+\end{equation}
+IGC files contain no heading, so $\mathbf{v}_a$ is never known as a vector, and only indirect, model-free methods in the sense of \citet{ahmed2024} apply. All four methods therefore work on whole thermals, during which the glider turns through every heading. One estimate is made per thermal of at least one full circle (360$^\circ$ of turn).
+
+\paragraph{A, ground-speed fit.} With constant airspeed $V$ the ground speed varies with the track $\theta$ as
+\begin{equation}
+  |\mathbf{v}_g| = V + W_N \cos\theta + W_E \sin\theta,
+  \label{eq:sine}
+\end{equation}
+which is linear in $(V, W_N, W_E)$ and solved by least squares.
+
+\paragraph{B, circle drift.} The thermal is split into full turns; a circle is fitted to each turn's positions \citep[algebraic fit]{kasa}, and the wind is the slope of a linear regression of the circle centres on time.
+
+\paragraph{C, airspeed variance.} After \citet{weinzierl2016}, the wind is the vector that makes the implied airspeed $|\mathbf{v}_g - \mathbf{w}|$ most constant, found with the Nelder--Mead method. The autoregressive airspeed model of the original is simplified to plain variance.
+
+\paragraph{D, airspeed-aided fit.} Where airspeed is logged, Equation~\eqref{eq:triangle} gives one scalar constraint per sample,
+\begin{equation}
+  |\mathbf{v}_g - \mathbf{w}| = k \cdot \mathrm{TAS},
+  \label{eq:tas}
+\end{equation}
+solved for $(w_E, w_N, k)$ by robust least squares (soft-L1 loss). The scale factor $k$ absorbs a constant calibration error of the airspeed, in the spirit of the joint wind and airspeed estimation of \citet{cho2011}.
+
+\subsection{Anomaly detection}
+\label{sec:anomaly}
+
+Real anomalies are not labelled, so faults of known position were injected into the cleaned flights: position spikes (50--300~m on 1--2 fixes), altitude spikes (30--150~m), dropouts (15--120~s of missing fixes), frozen pressure altitude and frozen airspeed (20--120~s), pressure-altitude drift (30--100~m over 60--300~s) and airspeed bias (+10 to +25~\% for 60--300~s). In the vocabulary of \citet{chandola2009} and \citet{blazquez2021}, the first three are point anomalies and the rest subsequence anomalies. About 0.5 faults per type and flight hour were injected (3--8~\% of fixes).
+
+Features are computed per fix: the gap ratio, the deviation of each position, altitude and airspeed value from the time-weighted interpolation between its neighbours, vertical speed, the GPS-minus-baro altitude difference relative to its 15-minute median, the airspeed-minus-ground-speed difference relative to its 20-minute median, and how long each sensor value has been unchanged. Five detectors use them:
+\begin{description}
+  \item[R physical rules:] gaps over three times the normal interval, speeds over 432~km/h, accelerations over 4~g, altitude jumps over 25~m, vertical speeds over 30~m/s, pressure altitude unchanged for 10~s while GPS altitude changes, airspeed unchanged for 5~s;
+  \item[M rolling median + MAD:] maximum robust z-score \citep{leys2013} of the residual features over a 31~s window, with a noise floor per feature;
+  \item[M2 MAD per phase:] one median and MAD for circling and one for cruise, because ``normal'' differs between them \citep{chandola2009};
+  \item[I Isolation Forest:] \citet{liu2008}, 200 trees, on the log-scaled features;
+  \item[S slow-fault detector:] 60~s median of the two cross-sensor residuals, scaled per phase;
+\end{description}
+plus an ensemble E = R or M2 or S, and a random-score baseline.
+
+Thresholds were set on seven training flights and all results are reported on the other seven. Two threshold rules were used: the best point-wise F1, and an ``alarm budget'' of at most 2 alarms per flight hour on the same training flights without injected faults. Following \citet{kim2022}, results are reported point-wise and per fault, counting a subsequence fault as detected only if at least half of its fixes are flagged, never with point adjustment alone.
+
+\subsection{Synthetic flights and model wind}
+\label{sec:synth}
+
+The synthetic generator simulates two-hour flights at 1~s: cruise legs (150--220~km/h) with course corrections, S-turns and turns of up to 270$^\circ$ that are not thermals, alternating with thermals of 1--11 circles at 6--20~$^\circ$/s and 95--135~km/h. Airspeed oscillates within each circle. The air mass moves with a constant wind of 0--10~m/s from a random direction. GNSS noise of 1.5~m is added, and the logged airspeed carries a scale error (0.95--1.05), a lag of 0--2~s and 1~km/h of noise. Coarser logging is simulated by keeping every second or fourth fix.
+
+As an independent real-world reference, analysed wind from the ECMWF IFS model at 0.25$^\circ$ was taken from the Open-Meteo Historical Forecast API at 850, 700, 600 and 500~hPa and interpolated linearly to each thermal's time and altitude. The ERA5 reanalysis \citep{hersbach2020} planned in the literature review was not usable: the copy offered by Open-Meteo has no pressure-level wind.
+
+\section{Results}
+
+\subsection{Preprocessing check}
+
+Ground speed computed from the positions agrees with the ground speed the logger computes itself to within 0.2--0.9~km/h (median) on all twelve flights that log it, with interquartile ranges of 2--5~km/h. This check found a bug in the first version: the east velocity had been computed by differentiating $R\cos(\varphi)\lambda$ instead of scaling $d\lambda/dt$ by $R\cos\varphi$, which added a spurious term proportional to longitude and biased the southern-hemisphere flights by about 7~km/h.
+
+Exploratory analysis showed clear differences between flight phases: about +2.5~m/s climb and 100--140~km/h airspeed while circling, against $-$1.5~m/s and 150--250~km/h in cruise. One flight (F13, Worcester, 15/12) turned out to be a ridge flight with almost no circling and was excluded from wind estimation.
+
+\subsection{Circling detection}
+
+On the held-out synthetic flights, v1, v3 and v4 reached a sample-wise F1 of 0.99 at 1, 2 and 4~s logging, with boundary errors of about 1~s (Table~\ref{tab:circling}). The window rule v2 found the most thermals but extended them by 8--10~s at each end, which lowered its precision. Thermals shorter than 30~s are missed by design, so event recall is about 0.94.
+
+\begin{table}[!htbp]
+\centering
+\caption{Circling detection on held-out synthetic flights (1~s logging) and agreement with v1 on the 13 real thermal flights.}
+\label{tab:circling}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Detector & Precision & Recall & F1 & Boundary error (s) & Overlap with v1, real \\
+\midrule
+v1 threshold & 0.993 & 0.990 & 0.991 & 1.4 / 0.3 & -- \\
+v2 window rule & 0.891 & 0.998 & 0.941 & 10.1 / 8.4 & 0.80--0.88 \\
+v3 PELT & 0.994 & 0.988 & 0.991 & 1.1 / 0.8 & 0.91--0.97 \\
+v4 consensus & 0.996 & 0.986 & 0.991 & 1.0 / 0.8 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The first synthetic flights circled at 10--20~$^\circ$/s and all detectors scored about 0.99. On real flight F10 (Bitterwasser, 15/12), which circled at only 7--9~$^\circ$/s, v2 then overlapped with v1 on only 69~\% of the circling time (Figure~\ref{fig:circling}). After the synthetic range was widened to 6--20~$^\circ$/s and all detectors retuned, the overlap on that flight rose to 86~\% (v1 with v2) and 96~\% (v1 with v3). When the 1~s flights are thinned to 4~s, v1 changes least (F1 0.989 against its own 1~s result) and PELT most (0.961). The consensus v4 found 600 thermals in the 13 thermal flights and is used for wind estimation, because clean boundaries matter for the fits.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.9\textwidth]{circling_example.png}
+  \caption{Turn rate and detected circling for 40 minutes of a real flight.}
+  \label{fig:circling}
+\end{figure}
+
+\subsection{Wind estimation}
+
+Of the 600 thermals, 503 contain at least one full circle; 441 of them come from flights with airspeed, and 310 have dense flight-computer wind. Figure~\ref{fig:onethermal} shows the three views of one thermal: the drifting track, the ground velocity on a circle whose centre is the wind, and the sinusoidal ground speed.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{wind_one_thermal.png}
+  \caption{One thermal of 217~s. (b) The ground velocities lie on a circle around the wind vector. (c) Ground speed against track, with the fit of Equation~\eqref{eq:sine} and the logged airspeed.}
+  \label{fig:onethermal}
+\end{figure}
+
+Table~\ref{tab:wind} gives the errors. On synthetic flights, where the wind is known, method D is clearly best at every logging interval. On real flights, A, C and D agree with the flight computer to within about 0.7~m/s; B is worst because real circles are irregular.
+
+\begin{table}[!htbp]
+\centering
+\caption{Wind estimation errors (median vector error, m/s; 90th percentile in brackets).}
+\label{tab:wind}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{3}{c}{Synthetic flights, vs known wind} & Real, vs flight computer \\
+\cmidrule(lr){2-4}\cmidrule(l){5-5}
+Method & 1 s & 2 s & 4 s & 310 thermals \\
+\midrule
+A ground-speed fit & 1.28 (2.18) & 1.27 & 1.32 & 0.76 (1.90) \\
+B circle drift & 0.86 (1.56) & 0.88 & 0.94 & 1.64 (5.04) \\
+C airspeed variance & 1.25 (2.14) & 1.24 & 1.30 & 0.77 (1.88) \\
+D airspeed-aided fit & \textbf{0.49} (1.08) & \textbf{0.50} & \textbf{0.56} & \textbf{0.69} (1.77) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The main reason is visible in the real data (Figure~\ref{fig:tasvar}): the larger the airspeed variation within a thermal, the further the constant-airspeed method A drifts from D, from 0.27~m/s (median) below 3~km/h of airspeed standard deviation to 1.55~m/s above 10~km/h. This confirms the limitation of the constant-airspeed assumption noted by \citet{weinzierl2016}. The airspeed varies by 6.1~km/h (median standard deviation) within real thermals and by 6.7~km/h in the synthetic ones.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\textwidth]{wind_vs_airspeed_variation.png}
+  \caption{Difference between methods A and D per real thermal against the airspeed variation within the thermal.}
+  \label{fig:tasvar}
+\end{figure}
+
+The fitted airspeed scale factor $k$ of method D has a median of 0.93 (interquartile range 0.89--0.97): the horizontal air-relative speed seen by GNSS is about 7~\% lower than the logged true airspeed. Without $k$, method D would be biased. A first version of the synthetic test, with a perfect logged airspeed, gave D an error of only 0.21~m/s; adding realistic airspeed errors (Section~\ref{sec:synth}) raised it to 0.49~m/s.
+
+\subsection{Anomaly detection}
+
+Table~\ref{tab:anomaly} summarises the test flights. Physical rules are precise (0.93) and almost never raise false alarms, but miss slow faults. A single rolling MAD window performs poorly because it adapts to slow faults, while one scale per flight phase (M2) works much better. At an acceptable alarm rate, Isolation Forest finds almost nothing; at the F1-optimal threshold it raises 72 alarms per hour. Only the slow-fault detector S finds drift and bias. The ensemble combines these strengths: F1 0.58 at 6.2 alarms per flight hour.
+
+\begin{table}[!htbp]
+\centering
+\caption{Anomaly detection on the seven test flights (budget thresholds where applicable).}
+\label{tab:anomaly}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Detector & Precision & Recall & F1 & Alarms/h, no faults \\
+\midrule
+R physical rules & 0.93 & 0.29 & 0.45 & 0.8 \\
+M rolling median + MAD & 0.35 & 0.03 & 0.05 & 5.4 \\
+M2 MAD per flight phase & 0.73 & 0.25 & 0.37 & 4.5 \\
+I Isolation Forest & 0.83 & 0.04 & 0.08 & 3.0 \\
+S slow-fault detector & 0.48 & 0.48 & 0.48 & 1.8 \\
+\textbf{E ensemble (R + M2 + S)} & 0.53 & 0.64 & \textbf{0.58} & 6.2 \\
+Random baseline (F1 threshold) & 0.06 & 0.20 & 0.10 & 77.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Per fault type, the ensemble found all position and altitude spikes, dropouts and frozen sensors, 54~\% of the altitude drifts and 44~\% of the airspeed biases (Figure~\ref{fig:anomaly}a). Point adjustment would have hidden these differences: counting a fault as found when any one of its fixes is flagged, a random detector ``finds'' every freeze, drift and bias; counting it only when half its fixes are flagged, it finds none (Figure~\ref{fig:anomaly}b), as \citet{kim2022} predict.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{anomaly_event_recall.png}
+  \caption{(a) Share of injected faults detected per detector. (b) Recall of a random detector under the two counting rules.}
+  \label{fig:anomaly}
+\end{figure}
+
+Two practical problems shaped the detectors. First, a rolling MAD of zero (whole-metre altitude in level flight) gave infinite z-scores, so each feature has a noise floor. Second, two loggers record 2--3~\% of their fixes at 2~s instead of 1~s; neighbour differences that assumed even spacing turned each such step into a ``jump'', giving 51 and 62 alarms per hour on those flights. Interpolating between neighbours by time reduced the ensemble's alarm rate from 22 to 6 per hour. This is the irregular-sampling problem named by \citet{blazquez2021}.
+
+On the original flights, without injected faults, the rules flag 63 events in 109 flight hours: 31 gaps, 16 position jumps or impossible speeds, 13 periods of stuck pressure altitude while GPS altitude changes, one altitude jump and two periods of stuck airspeed. These are real data problems, so the false-alarm rates in Table~\ref{tab:anomaly} are upper bounds.
+
+\subsection{Robustness and validation}
+\label{sec:validation}
+
+\paragraph{Synthetic sweeps.} GNSS noise from 0.5 to 5~m and logging intervals from 1 to 8~s hardly change the wind errors (Figure~\ref{fig:sweeps}); the smoothing absorbs the noise, and a least-squares fit over many circles copes with coarse logging. On regular synthetic circles this is an optimistic result. More circles mainly help circle drift (B: 1.24~m/s with 2--3 circles, 0.84~m/s with 8 or more). Airspeed variation is the main error source: from 0.68 to 1.67~m/s for A and C, and from 0.20 to 0.80~m/s for D.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{validation_wind_sweeps.png}
+  \caption{Median wind error on synthetic flights against (a) GNSS noise, (b) logging interval, (c) number of circles and (d) airspeed variation.}
+  \label{fig:sweeps}
+\end{figure}
+
+\paragraph{Fault size.} The ensemble finds every position jump of 25~m or more, but only 14~\% of 10~m jumps. Altitude drift over 120~s is found in 45~\% of cases at 50~m and 91~\% at 100~m; airspeed bias in 67~\% at 20~\% and 92~\% at 30~\%. Biases of 5~\% or less are not detectable.
+
+\paragraph{Model wind.} Against the ECMWF analysis, every method differs by about 2.7~m/s (median vector difference: A 2.67, B 3.41, C 2.67, D 2.69~m/s), the flight computers by 2.34~m/s (Figure~\ref{fig:model}). Pairs of thermals from different gliders less than 20~km, 15~minutes and 500~m apart differ from each other by 2.1~m/s. The comparison is therefore limited by how well a 25~km, hourly model represents the wind in one thermal, and it cannot rank the methods. It does show that there is no large systematic bias: the wind components correlate with the model (r = 0.74 east, 0.67 north) and the median speed bias is $-$0.2 to $-$0.4~m/s. On 1 August (Spain and United Kingdom), however, the glider estimates are about 1.5~m/s weaker than the model.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{validation_model_wind.png}
+  \caption{(a) Method D against model wind, per component. (b) Median vector difference to the model for each method and the flight computers.}
+  \label{fig:model}
+\end{figure}
+
+\section{Discussion}
+
+\paragraph{What the results show.} Using the logged airspeed is the single most effective improvement for wind estimation from circling: it removes the constant-airspeed bias that limits the GPS-only methods, and it does so at every logging interval tested. For flights without airspeed, A and C are equivalent; B needs several clean circles. For anomaly detection, domain knowledge beat generic machine learning: physical rules and cross-sensor residuals (GPS against baro altitude, airspeed against ground speed) carry the detection, while Isolation Forest, which has no notion of time, adds little.
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item \textbf{No ground truth on real flights.} The flight computer's wind is computed on board from the same sensors, probably by a similar method, so agreement with it is partly circular. The model wind is independent but too coarse to rank methods. Only the synthetic flights give true errors, and they are idealised: constant wind, regular circles, no thermal structure.
+  \item \textbf{Constant wind per thermal.} All methods assume the wind is constant during a thermal of a few minutes and over a height range of up to 1--2~km.
+  \item \textbf{Injected faults.} The fault models are plausible but invented; real faults may look different. The natural anomalies found by the rules were not labelled.
+  \item \textbf{Small dataset.} Fourteen flights from three days. Results per site or per weather type are not yet meaningful.
+  \item \textbf{Unexplained differences.} The airspeed scale factor of about 0.93 and the weaker wind estimates on 1 August are observations without a tested explanation. One hypothesis for the second is that thermals in the convective boundary layer drift more slowly than the free-atmosphere wind given by the model.
+\end{itemize}
+
+\paragraph{Next steps.} A Kalman filter \citep{cho2011} would estimate wind and airspeed bias continuously, also between thermals, and use the cruise segments that are discarded now. The airspeed lag could be estimated per flight by cross-correlation instead of being absorbed as noise. A larger dataset with many gliders on the same day would allow a proper study of how thermal drift relates to the ambient wind. For anomaly detection, change point detection on the cross-sensor residuals is a natural candidate for the slow faults, which remain the weakest part.
+
+\section{Conclusion}
+
+From the GNSS track and airspeed of a circling glider, the wind can be estimated to about 0.5~m/s on synthetic flights, and on real flights it agrees with the flight computers to about 0.7~m/s. The logged airspeed matters most: methods that assume constant airspeed are 2.5 times less accurate, and their error grows with the airspeed variation in the thermal. Sensor faults such as spikes, gaps and frozen sensors are reliably found by physical rules and cross-sensor checks; slow drifts and biases remain hard. Several results in this project came from testing against real data and finding gaps in the synthetic tests: slow circling, airspeed sensor errors and irregular sampling each changed a method after the first version looked good.
+
+\appendix
+\section{Reproducibility}
+\label{app:repro}
+
+The repository contains the 14 IGC files, the model wind per thermal, all code and all results. Running \texttt{bash run\_pipeline.sh} recreates every table and figure of this report from the raw files in about two minutes. Table~\ref{tab:repo} lists the main scripts. Each step writes its tables to \texttt{results/stepN/} and its figures to \texttt{reports/figures/}; \texttt{docs/what\_i\_tried.md} records every iteration and decision.
+
+\begin{table}[!htbp]
+\centering
+\caption{Main scripts.}
+\label{tab:repo}
+\small
+\begin{tabularx}{\textwidth}{@{}p{6.1cm}L@{}}
+\toprule
+File & Content \\
+\midrule
+\texttt{src/igc\_parser.py} & IGC parser with extension channels (B, K, I, J records) \\
+\texttt{src/preprocess.py} & cleaning, engine runs, time grid, Savitzky--Golay kinematics, flight-computer wind \\
+\texttt{src/circling.py} & detectors v1--v3, vectorised PELT, scores \\
+\texttt{src/wind.py} & wind methods A--D, one estimate per thermal \\
+\texttt{src/anomaly.py} & fault injection, features, detectors, scores \\
+\texttt{src/synth.py} & synthetic flights with known circling and wind \\
+\texttt{scripts/01\ldots06*.py} & one script per step, plus figure scripts \\
+\texttt{scripts/06a\_fetch\_model\_wind.py} & downloads the model wind (needs internet access) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{thebibliography}{99}
+
+\bibitem[Ahmed et~al.(2024)]{ahmed2024}
+Ahmed, Z., Halefom, M.~H., \& Woolsey, C.~A. (2024).
+A tutorial review of indirect wind estimation methods using small uncrewed air vehicles.
+\textit{Journal of Aerospace Information Systems}, 21(8), 667--683.
+
+\bibitem[Bl{\'a}zquez-Garc{\'i}a et~al.(2021)]{blazquez2021}
+Bl{\'a}zquez-Garc{\'i}a, A., Conde, A., Mori, U., \& Lozano, J.~A. (2021).
+A review on outlier/anomaly detection in time series data.
+\textit{ACM Computing Surveys}, 54(3), 1--33.
+
+\bibitem[Chandola et~al.(2009)]{chandola2009}
+Chandola, V., Banerjee, A., \& Kumar, V. (2009).
+Anomaly detection: A survey.
+\textit{ACM Computing Surveys}, 41(3), 1--58.
+
+\bibitem[Cho et~al.(2011)]{cho2011}
+Cho, A., Kim, J., Lee, S., \& Kee, C. (2011).
+Wind estimation and airspeed calibration using a UAV with a single-antenna GPS receiver and pitot tube.
+\textit{IEEE Transactions on Aerospace and Electronic Systems}, 47(1), 109--117.
+
+\bibitem[FAI(n.d.)]{igc}
+F{\'e}d{\'e}ration A{\'e}ronautique Internationale (FAI).
+\textit{Technical Specification for IGC-Approved GNSS Flight Recorders}.
+FAI Gliding Commission (IGC).
+
+\bibitem[Hersbach et~al.(2020)]{hersbach2020}
+Hersbach, H., et~al. (2020).
+The ERA5 global reanalysis.
+\textit{Quarterly Journal of the Royal Meteorological Society}, 146(730), 1999--2049.
+
+\bibitem[K{\aa}sa(1976)]{kasa}
+K{\aa}sa, I. (1976).
+A circle fitting procedure and its error analysis.
+\textit{IEEE Transactions on Instrumentation and Measurement}, IM-25(1), 8--14.
+
+\bibitem[Killick et~al.(2012)]{killick2012}
+Killick, R., Fearnhead, P., \& Eckley, I.~A. (2012).
+Optimal detection of changepoints with a linear computational cost.
+\textit{Journal of the American Statistical Association}, 107(500), 1590--1598.
+
+\bibitem[Kim et~al.(2022)]{kim2022}
+Kim, S., Choi, K., Choi, H.-S., Lee, B., \& Yoon, S. (2022).
+Towards a rigorous evaluation of time-series anomaly detection.
+\textit{Proceedings of the AAAI Conference on Artificial Intelligence}, 36(7), 7194--7201.
+
+\bibitem[Leys et~al.(2013)]{leys2013}
+Leys, C., Ley, C., Klein, O., Bernard, P., \& Licata, L. (2013).
+Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median.
+\textit{Journal of Experimental Social Psychology}, 49(4), 764--766.
+
+\bibitem[Liu et~al.(2008)]{liu2008}
+Liu, F.~T., Ting, K.~M., \& Zhou, Z.-H. (2008).
+Isolation forest.
+In \textit{Proceedings of the 8th IEEE International Conference on Data Mining (ICDM)}, 413--422.
+
+\bibitem[Savitzky \& Golay(1964)]{savitzky1964}
+Savitzky, A., \& Golay, M.~J.~E. (1964).
+Smoothing and differentiation of data by simplified least squares procedures.
+\textit{Analytical Chemistry}, 36(8), 1627--1639.
+
+\bibitem[Truong et~al.(2020)]{truong2020}
+Truong, C., Oudre, L., \& Vayatis, N. (2020).
+Selective review of offline change point detection methods.
+\textit{Signal Processing}, 167, 107299.
+
+\bibitem[Vijayakumar Ambika(2026)]{litreview}
+Vijayakumar Ambika, A.~V. (2026).
+\textit{Wind Estimation and Sensor Anomaly Detection from Glider Flight Logs: A Literature Review}.
+Project document, \texttt{docs/literature\_review/}.
+
+\bibitem[Weinzierl et~al.(2016)]{weinzierl2016}
+Weinzierl, R., Bohrer, G., Kranstauber, B., Fiedler, W., Wikelski, M., \& Flack, A. (2016).
+Wind estimation based on thermal soaring of birds.
+\textit{Ecology and Evolution}, 6(24), 8706--8718.
+
+\end{thebibliography}
+
+\end{document}

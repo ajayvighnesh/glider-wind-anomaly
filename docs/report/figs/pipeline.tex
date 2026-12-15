@@ -1,0 +1,23 @@
+\begin{tikzpicture}[
+  font=\small,
+  stage/.style={draw=vizblue, line width=0.7pt, fill=vizblue!7, rounded corners=3pt,
+               minimum height=1.9cm, text width=2.55cm, align=center, inner sep=3pt},
+  sidebox/.style={draw=vizorange, line width=0.7pt, fill=vizorange!8, rounded corners=3pt,
+               minimum height=1.0cm, align=center, inner sep=4pt},
+  flowarr/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=black!60},
+  aflow/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=vizorange},
+  node distance=0.42cm
+]
+  \node[stage] (data) {\textbf{1 Data}\\[2pt]{\footnotesize 14 IGC logs,\\extension channels}};
+  \node[stage, right=of data] (prep) {\textbf{2 Cleaning}\\[2pt]{\footnotesize cleaning, time grid,\\kinematics}};
+  \node[stage, right=of prep] (seg) {\textbf{3 Circling}\\[2pt]{\footnotesize threshold, PELT,\\consensus}};
+  \node[stage, right=of seg] (wind) {\textbf{4 Wind}\\[2pt]{\footnotesize methods A--D,\\one per thermal}};
+  \node[stage, right=of wind] (val) {\textbf{6 Validation}\\[2pt]{\footnotesize synthetic flights,\\model wind}};
+  \foreach \a/\b in {data/prep, prep/seg, seg/wind, wind/val}
+    \draw[flowarr] (\a) -- (\b);
+  \path (prep.south) -- (seg.south) coordinate[midway] (mid);
+  \node[sidebox, below=0.8cm of mid, minimum width=5.6cm] (anom)
+    {\textbf{5 Anomaly detection}\\[2pt]{\footnotesize injected faults; rules, MAD, Isolation Forest, ensemble}};
+  \draw[aflow] (prep.south) -- (prep.south |- anom.north);
+  \draw[aflow] (anom.east) -| (val.south);
+\end{tikzpicture}
