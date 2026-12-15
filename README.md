@@ -39,11 +39,14 @@ glider-wind-anomaly/
 ├── results/                tables per step (CSV) and circling masks
 ├── reports/figures/        all figures
 ├── docs/
-│   ├── project_plan.md     steps and status
+│   ├── Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf  all documents in one PDF
+│   ├── cover_letter/       project cover letter: LaTeX source and PDF
+│   ├── project_plan/       goal, research questions, work plan: LaTeX source and PDF
+│   ├── literature_review/  LaTeX source, figures and PDF
+│   ├── report/             technical report: LaTeX source and PDF
+│   ├── slides/             6-slide presentation: PowerPoint, PDF and build script
 │   ├── what_i_tried.md     iterations, failures and decisions
-│   ├── report/             project report: LaTeX source and PDF
-│   ├── slides/             source of the 6-slide interview deck
-│   └── literature_review/  LaTeX source, figures and PDF
+│   └── development_log.pdf the same log as PDF
 └── tools/make_zip.sh       packs the project into one zip
 ```
 
@@ -92,4 +95,4 @@ Intermediate data (`data/processed/`, `data/clean/`) is not stored in the reposi
 
 Everything in one PDF (cover letter, project plan, literature review, report, slides, development log): `docs/Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf`.
 
-The full write-up is in `docs/report/report.pdf`; a 6-slide summary is in `docs/slides/glider_wind_anomaly_slides.pptx` (PDF: `docs/slides/glider_wind_anomaly_slides.pdf`; rebuilt by `docs/slides/build.js`). See `docs/what_i_tried.md` for the iterations behind each step.
+The full write-up is in `docs/report/report.pdf`; a 6-slide summary is in `docs/slides/glider_wind_anomaly_slides.pptx` (PDF: `docs/slides/glider_wind_anomaly_slides.pdf`; rebuilt by `docs/slides/build.js`). See `docs/what_i_tried.md` (PDF: `docs/development_log.pdf`) for the iterations behind each step.
