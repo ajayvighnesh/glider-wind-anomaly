@@ -41,9 +41,6 @@ From public glider flight logs, detect circling flight in thermals, estimate the
   \item How can the results be validated when real flights have no ground-truth wind?
 \end{enumerate}
 
-\section{Data}
-14 public cross-country flights downloaded from WeGlide (IGC format): three days in two seasons, from Spain, the United Kingdom, Namibia and South Africa, logged at 1--4\,s by LXNAV, Flarm and Naviter loggers. Most files carry extension channels (true airspeed, engine noise, ground speed, track) and the flight computer's own wind estimate, which serves as a reference. Flights are identified by their WeGlide flight IDs.
-
 \section{Pipeline}
 \begin{center}
 \begin{tikzpicture}[
@@ -59,7 +56,6 @@ From public glider flight logs, detect circling flight in thermals, estimate the
 \end{tikzpicture}
 \end{center}
 
-\clearpage
 \section{Work plan}
 \small
 \renewcommand{\arraystretch}{1.25}
@@ -79,6 +75,9 @@ From public glider flight logs, detect circling flight in thermals, estimate the
 \end{tabularx}
 \normalsize
 
+\section{Data}
+14 public cross-country flights downloaded from WeGlide (IGC format): three days in two seasons, from Spain, the United Kingdom, Namibia and South Africa, logged at 1--4\,s by LXNAV, Flarm and Naviter loggers. Most files carry extension channels (true airspeed, engine noise, ground speed, track) and the flight computer's own wind estimate, which serves as a reference. Flights are identified by their WeGlide flight IDs.
+
 \section{Evaluation principles}
 \begin{itemize}
   \item Every threshold and parameter is tuned on training data (synthetic flights or training flights) and scored on separate test data.
@@ -86,6 +85,36 @@ From public glider flight logs, detect circling flight in thermals, estimate the
   \item Anomaly scoring counts a fault as found only when at least half of it is flagged, and false alarms are capped at a usable rate.
   \item The flight computer's wind is treated as a reference, not as ground truth, because it uses the same sensors.
 \end{itemize}
+
+\section{Risks and how they were handled}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}L{5.2cm} X@{}}
+\toprule
+\textbf{Risk} & \textbf{Handling} \\
+\midrule
+No ground-truth wind on real flights & Synthetic flights with known wind; flight-computer wind as a reference; ECMWF model wind and nearby gliders as independent checks \\
+Synthetic data too easy & Circling at 6--20\,\textdegree/s and airspeed with calibration error, lag and noise, widened whenever real flights exposed a gap \\
+Mixed and irregular logging (1--4\,s) & Uniform time grid aligned to the logger's phase; time-weighted anomaly features \\
+Reanalysis wind (ERA5) without pressure levels & ECMWF IFS 0.25\textdegree\ analysis at 850--500\,hPa via the Open-Meteo Historical Forecast API \\
+Misleading anomaly scores & Fault counted as found only when at least half of it is flagged; alarm rate capped \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\section{Results at a glance}
+\small
+\begin{tabularx}{\textwidth}{@{}L{5.2cm} X@{}}
+\toprule
+\textbf{Question} & \textbf{Result} \\
+\midrule
+Circling detection & F1 0.99 on synthetic flights; 600 thermals in the real flights \\
+Wind accuracy & Airspeed-aided fit 0.49\,m/s median error on synthetic flights (ground-speed fit 1.28\,m/s); 0.69\,m/s against flight computers on 310 thermals \\
+Anomaly detection & Ensemble F1 0.58, rules alone 0.45, Isolation Forest 0.08; 63 real data problems in 109 flight hours \\
+Validation & About 2.7\,m/s against ECMWF model wind, close to the 2.1\,m/s between nearby gliders \\
+\bottomrule
+\end{tabularx}
+\normalsize
 
 \section{Deliverables}
 Literature review, Python pipeline with one-command reproduction (\texttt{run\_pipeline.sh}), result tables and figures, technical report, six-slide presentation, development log and project cover letter, all in the GitHub repository.
