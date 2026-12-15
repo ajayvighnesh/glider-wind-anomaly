@@ -90,6 +90,6 @@ Intermediate data (`data/processed/`, `data/clean/`) is not stored in the reposi
   - The anomaly ensemble finds every position jump of 25 m or more, altitude drifts of 100 m (91 %) and airspeed biases of 30 % (92 %).
   - Against ECMWF model wind, all methods differ by about 2.7 m/s (median), close to the 2.1 m/s by which nearby gliders differ from each other: the model comparison shows no large bias but cannot rank the methods.
 
-Everything in one PDF (cover letter, literature review, report, slides, development log): `docs/Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf`.
+Everything in one PDF (cover letter, project plan, literature review, report, slides, development log): `docs/Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf`.
 
 The full write-up is in `docs/report/report.pdf`; a 6-slide summary is in `docs/slides/glider_wind_anomaly_slides.pptx` (PDF: `docs/slides/glider_wind_anomaly_slides.pdf`; rebuilt by `docs/slides/build.js`). See `docs/what_i_tried.md` for the iterations behind each step.

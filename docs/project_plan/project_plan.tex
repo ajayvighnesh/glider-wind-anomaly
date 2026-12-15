@@ -1,0 +1,96 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,top=1.8cm,bottom=1.8cm,left=2cm,right=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\definecolor{accent}{RGB}{0,51,102}
+\definecolor{subtle}{RGB}{100,100,100}
+\definecolor{tint}{RGB}{233,241,251}
+\pagestyle{plain}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\linespread{1.06}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}[\vspace{1pt}{\color{accent}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{12pt}{5pt}
+\setlist[itemize]{leftmargin=1.3em, itemsep=1pt, topsep=2pt, parsep=0pt, label=\textbullet}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{document}
+
+{\color{subtle}Project plan}\\[4pt]
+{\fontsize{20}{24}\selectfont\bfseries\color{accent} Wind Estimation and Sensor Anomaly Detection from Glider Flight Logs}\\[8pt]
+Ajay Vignesh Vijayakumar Ambika \textperiodcentered\ M.Sc.\ Data and Knowledge Engineering, Otto-von-Guericke University Magdeburg\\
+Code and data: \href{https://github.com/ajayvighnesh/glider-wind-anomaly}{\color{accent}github.com/ajayvighnesh/glider-wind-anomaly} \textperiodcentered\ December 2026
+
+\section{Goal}
+From public glider flight logs, detect circling flight in thermals, estimate the wind with several independent methods, and detect faulty sensor data, with the accuracy and robustness of every method measured rather than assumed.
+
+\section{Research questions}
+\begin{enumerate}[leftmargin=1.6em, itemsep=1pt, topsep=2pt]
+  \item How accurately can wind be estimated from a log that records position, altitude and airspeed, but no heading?
+  \item Does using the logged airspeed improve on methods that use GPS alone, and under which conditions?
+  \item Which detectors find sensor faults (spikes, dropouts, frozen values, slow drift, bias) at an acceptable false-alarm rate?
+  \item How can the results be validated when real flights have no ground-truth wind?
+\end{enumerate}
+
+\section{Data}
+14 public cross-country flights downloaded from WeGlide (IGC format): three days in two seasons, from Spain, the United Kingdom, Namibia and South Africa, logged at 1--4\,s by LXNAV, Flarm and Naviter loggers. Most files carry extension channels (true airspeed, engine noise, ground speed, track) and the flight computer's own wind estimate, which serves as a reference. Flights are identified by their WeGlide flight IDs.
+
+\section{Pipeline}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=accent, line width=0.8pt, rounded corners=2pt, fill=tint, minimum width=2.3cm, minimum height=0.9cm, inner xsep=2pt, align=center, font=\small\bfseries},
+  arr/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, color=accent}]
+  \node[box] (a) {1 Data};
+  \node[box, right=0.32cm of a] (b) {2 Cleaning};
+  \node[box, right=0.32cm of b] (c) {3 Circling};
+  \node[box, right=0.32cm of c] (d) {4 Wind};
+  \node[box, right=0.32cm of d] (e) {5 Anomalies};
+  \node[box, right=0.32cm of e] (f) {6 Validation};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x) -- (\y);
+\end{tikzpicture}
+\end{center}
+
+\clearpage
+\section{Work plan}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}L{0.5cm} L{2.6cm} X L{3.6cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Step} & \textbf{Methods} & \textbf{Output and check} \\
+\midrule
+0 & Literature review & Wind estimation from circling flight; change-point detection; time-series anomaly detection and its evaluation & Review with method taxonomy \\
+1 & Data & IGC parser for fixes, extension channels and flight-computer wind records & Data-quality table per flight \\
+2 & Cleaning and EDA & Duplicate and invalid fixes, engine runs, uniform time grid, Savitzky--Golay kinematics, sync of reference wind & Computed vs.\ logged ground speed \\
+3 & Circling detection & Turn-rate threshold, window rule, PELT change points, consensus; tuned on synthetic flights & F1 on held-out synthetic flights; agreement on real flights \\
+4 & Wind estimation & A ground-speed sine fit, B circle drift, C airspeed-variance minimisation, D airspeed-aided fit & Error on synthetic flights with known wind; agreement with flight computers \\
+5 & Anomaly detection & Physical rules, rolling and phase-aware robust z-scores, Isolation Forest, slow-fault detector, ensemble & Injected faults: F1, event recall, false alarms per hour; train/test split by flight \\
+6 & Validation & Synthetic sweeps (GPS noise, logging interval, airspeed variation), fault-size sweeps, ECMWF model wind, nearby gliders & Robustness curves; model and glider-pair differences \\
+7 & Documentation & Technical report, slides, development log, README & One script reproduces every result \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+\section{Evaluation principles}
+\begin{itemize}
+  \item Every threshold and parameter is tuned on training data (synthetic flights or training flights) and scored on separate test data.
+  \item Synthetic flights include realistic sensor errors (airspeed calibration error, lag and noise), so that no method is tested on perfect data.
+  \item Anomaly scoring counts a fault as found only when at least half of it is flagged, and false alarms are capped at a usable rate.
+  \item The flight computer's wind is treated as a reference, not as ground truth, because it uses the same sensors.
+\end{itemize}
+
+\section{Deliverables}
+Literature review, Python pipeline with one-command reproduction (\texttt{run\_pipeline.sh}), result tables and figures, technical report, six-slide presentation, development log and project cover letter, all in the GitHub repository.
+
+\vspace{4pt}
+{\color{subtle}\small Tools: Python (NumPy, pandas, SciPy, scikit-learn, Matplotlib), LaTeX, Git.}
+
+\end{document}
