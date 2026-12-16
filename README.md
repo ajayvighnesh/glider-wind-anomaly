@@ -45,6 +45,7 @@ glider-wind-anomaly/
 │   ├── literature_review/  LaTeX source, figures and PDF
 │   ├── report/             technical report: LaTeX source and PDF
 │   ├── slides/             6-slide presentation: PowerPoint, PDF and build script
+│   ├── video/              90-second animated explainer (MP4) and the script that draws it
 │   ├── what_i_tried.md     iterations, failures and decisions
 │   └── development_log.pdf the same log as PDF
 └── tools/make_zip.sh       packs the project into one zip
@@ -92,6 +93,8 @@ Intermediate data (`data/processed/`, `data/clean/`) is not stored in the reposi
   - GPS noise (0.5-5 m) and logging interval (1-8 s) hardly affect the wind estimates on synthetic flights; airspeed variation within a thermal is the main error source.
   - The anomaly ensemble finds every position jump of 25 m or more, altitude drifts of 100 m (91 %) and airspeed biases of 30 % (92 %).
   - Against ECMWF model wind, all methods differ by about 2.7 m/s (median), close to the 2.1 m/s by which nearby gliders differ from each other: the model comparison shows no large bias but cannot rank the methods.
+
+A 90-second animated explainer of the project: `docs/video/Glider_Wind_and_Anomaly_Detection_Explainer.mp4`.
 
 Everything in one PDF (cover letter, project plan, literature review, report, slides, development log): `docs/Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf`.
 
