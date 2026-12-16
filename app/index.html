@@ -127,7 +127,7 @@ th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;backgr
 </section>
 
 <section class="card" aria-labelledby="senH">
-<div class="head"><h2 id="senH">Sensor check</h2><span class="note">Rules from glider physics, the same as in the project</span></div>
+<div class="head"><h2 id="senH">Sensor check</h2></div>
 <ul class="issues" id="issues"></ul>
 </section>
 
@@ -137,15 +137,18 @@ th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;backgr
 </section>
 </div></main>
 
-<section style="padding:10px 0 48px"><div class="wrap">
-<h2 style="font-size:22px;margin-bottom:12px">How it works</h2>
-<div class="how">
-<div><b>1 · Read and clean</b>GPS fixes, heights and airspeed are read from the IGC file; broken fixes and engine running are removed.</div>
-<div><b>2 · Find the thermals</b>Where the glider keeps turning faster than 4°/s for at least 30 s and one full circle, it is circling in a thermal.</div>
-<div><b>3 · Work out the wind</b>Ground speed rises and falls as the glider circles. Fitting that wave, and the logged airspeed when present, gives the wind.</div>
-<div><b>4 · Check the sensors</b>Gaps, impossible jumps, frozen pressure height and frozen airspeed are flagged with simple physics rules.</div>
+<section style="padding:6px 0 48px"><div class="wrap">
+<style>details.more{border-top:1px solid var(--line);padding-top:14px}details.more summary{cursor:pointer;font-weight:600;color:var(--blue);min-height:44px;display:flex;align-items:center}</style>
+<p class="note" style="margin:0 0 10px">Typical accuracy: about 0.5 m/s when the log has airspeed, about 1 m/s without.</p>
+<details class="more"><summary>How does this work?</summary>
+<div class="how" style="margin-top:10px">
+<div><b>1 · Read and clean</b>Positions, heights and airspeed are read from the file; broken points and engine running are left out.</div>
+<div><b>2 · Find the thermals</b>Where the glider keeps circling for at least 30 seconds and one full turn, it is in a thermal.</div>
+<div><b>3 · Work out the wind</b>Ground speed goes fast and slow as the glider circles. That wave, plus the airspeed when logged, gives the wind.</div>
+<div><b>4 · Check the sensors</b>Gaps, jumps a glider can't make, and readings that stop changing are flagged.</div>
 </div>
-<p class="note" style="margin-top:14px">Tested on 14 real flights: with airspeed the wind error was about 0.5 m/s on test flights with a known wind. Each estimate comes from one thermal, so expect a few tenths of a m/s of scatter. This app is a simplified version of the research project at <a href="https://github.com/ajayvighnesh/glider-wind-anomaly">github.com/ajayvighnesh/glider-wind-anomaly</a>.</p>
+<p class="note" style="margin-top:12px">Code and research report: <a href="https://github.com/ajayvighnesh/glider-wind-anomaly">github.com/ajayvighnesh/glider-wind-anomaly</a></p>
+</details>
 </div></section>
 <script>
 /* Thermal Wind – analysis core (browser + node).
