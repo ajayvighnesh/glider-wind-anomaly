@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermal Wind</title>
+<meta name="claude:search" content="A web app for glider pilots: drop an IGC flight log and it finds the thermals, estimates the wind in each one and checks the logger's sensors for faults. Shows a map of the flight with wind arrows, a height chart, a thermal table and a plain-language sensor report. Everything runs in the browser; similar to a flight analysis tool or flight log viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F6F9,#0E1626);--card:light-dark(#FFFFFF,#16213A);--ink:light-dark(#14213D,#E8EDF5);--mute:light-dark(#4A5568,#A9B6CB);--line:light-dark(#E1E6EE,#2A3753);--navy:#14213D;--blue:light-dark(#1F66C1,#6AA7F0);--wind:light-dark(#B4620E,#F2A541);--ok:light-dark(#1D6B41,#6FD39C);--okbg:light-dark(#E3F3EA,#173A2A);--warn:light-dark(#8A4F08,#F5C27A);--warnbg:light-dark(#FDF0DC,#3D2C12);--bad:light-dark(#9B2C22,#F59C93);--badbg:light-dark(#FBE4E2,#43201D);--soft:light-dark(#F7F8FA,#1B2846)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em;margin:0}
+a{color:var(--blue)}button,input{font:inherit}
+button{min-height:44px;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button.primary{background:#1F66C1;border-color:#1F66C1;color:#fff}button:focus-visible,label:focus-within{outline:3px solid #6AA7F0;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--mute)}
+.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}
+pre,.scroll{overflow-x:auto}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--navy);color:#fff}.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:14px}
+.brand{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:20px}
+.top a{color:#C9D6EA;font-size:14px}
+.hero{background:var(--navy);color:#fff;padding:28px 0 40px}
+.hero h1{font-size:clamp(32px,5vw,48px);line-height:1.05}.hero p{color:#C9D6EA;max-width:640px;margin:12px 0 0}
+.drop{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.zone{border:2px dashed #6F8DB8;border-radius:16px;padding:28px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;cursor:pointer;background:rgba(255,255,255,0.04);min-height:190px}
+.zone.over{background:rgba(106,167,240,0.18);border-color:#6AA7F0}
+.zone b{font-size:18px}.zone span{color:#C9D6EA;font-size:14px}
+.side{display:flex;flex-direction:column;gap:12px;justify-content:center}
+.side button{background:#fff;color:#14213D;border-color:#fff}
+.side p{margin:0;color:#C9D6EA;font-size:14px}
+#status{margin-top:16px;color:#fff;font-weight:600;min-height:24px}
+#status.err{color:#FFB4AB}
+</style>
+<header class="top"><div class="wrap">
+<div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#1F66C1"/><path d="M6 17 L24 12 M12 15.5 L9 22 M13 15 L18 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>Thermal Wind</div>
+<a href="https://github.com/ajayvighnesh/glider-wind-anomaly">How it works · GitHub</a>
+</div></header>
+<section class="hero"><div class="wrap">
+<h1>What was the wind on your flight?</h1>
+<p>Drop a glider flight log (IGC). The app finds your thermals, works out the wind in each one, and checks whether any sensor gave wrong readings. Your file never leaves this browser.</p>
+<div class="drop">
+<label class="zone" id="zone" for="file">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#9EC2F2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+<b>Drop your .igc file here, or tap to choose</b>
+<span>Any glider logger. Airspeed in the log makes the wind more accurate.</span>
+<input id="file" type="file" accept=".igc,.IGC" style="position:absolute;width:1px;height:1px;opacity:0">
+</label>
+<div class="side">
+<button type="button" id="demo">Try an example flight</button>
+<p>Example: an Arcus M over Bitterwasser, Namibia, 15 Dec 2026, from WeGlide (flight 1270568).</p>
+</div>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
+</div></section>
+
+<style>
+#out{padding:26px 0 40px}#out .wrap{display:flex;flex-direction:column;gap:18px}
+.answer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.answer .card{display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:13px;color:var(--mute)}.big{font-size:40px;font-weight:700;line-height:1.1}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+.mapcard{grid-column:1/-1}
+@media(min-width:1000px){.grid2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.mapcard{grid-column:auto}}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.head h2{font-size:19px}
+svg.chart{display:block;width:100%;border-radius:10px;background:var(--soft)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button[aria-pressed=true]{background:#1F66C1;color:#fff;border-color:#1F66C1}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--soft);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}.stats b{display:block;color:var(--ink);font-size:16px}
+.windbox{display:flex;align-items:center;gap:16px;background:var(--warnbg);border-radius:12px;padding:12px 14px}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+ul.issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+ul.issues li{display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--card)}tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}tr.sel td{background:var(--soft);font-weight:600}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+.how div{border-left:0;background:var(--soft);border-radius:12px;padding:14px}.how b{display:block;margin-bottom:4px}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<main id="out" hidden><div class="wrap">
+<div class="head" style="margin:0"><div><h2 id="title" style="font-size:26px"></h2><div class="meta" id="meta" style="margin-top:8px"></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="copy">Copy results (CSV)</button><button type="button" id="again" class="primary">Analyse another flight</button></div></div>
+<p id="notes" class="note" hidden></p>
+
+<section class="answer" aria-label="Summary">
+<div class="card"><span class="lbl">Typical wind on this flight</span><span class="big" id="wSpeed" style="color:var(--wind)"></span><span id="wDir"></span></div>
+<div class="card"><span class="lbl">Thermals with a wind estimate</span><span class="big" id="nTh"></span><span id="nThSub" class="note"></span></div>
+<div class="card"><span class="lbl">Agreement with the flight computer</span><span class="big" id="fc"></span><span id="fcSub" class="note"></span></div>
+<div class="card"><span class="lbl">Sensor check</span><span class="big" id="sens"></span><span id="sensSub" class="note"></span></div>
+</section>
+
+<div class="grid2">
+<section class="card mapcard" aria-labelledby="mapH">
+<div class="head"><h2 id="mapH">Your flight and the wind in each thermal</h2>
+<div class="legend"><span>━ track</span><span style="color:var(--blue)">○ thermal (tap one)</span><span style="color:var(--wind)">━ wind, length = speed</span></div></div>
+<svg id="map" class="chart" role="img" aria-label="Map of the flight with wind arrows in each thermal"></svg>
+<p class="note" style="margin:8px 0 0">Arrows point where the wind blows to. North is up.</p>
+</section>
+<section class="card" aria-labelledby="thH" style="display:flex;flex-direction:column;gap:12px">
+<div><span class="lbl">Selected thermal</span><h2 id="thH" style="font-size:22px"></h2></div>
+<div class="stats"><div>Height<b id="sAlt"></b></div><div>Duration<b id="sDur"></b></div><div>Climb<b id="sClimb"></b></div></div>
+<div><div style="font-size:14px;font-weight:600;margin-bottom:6px">Wind method</div>
+<div class="seg" role="group" aria-label="Wind method" id="seg"></div>
+<p class="note" id="mName" style="margin:6px 0 0"></p></div>
+<div class="windbox"><svg width="84" height="84" viewBox="-44 -44 88 88" aria-hidden="true"><circle r="40" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><text y="-27" text-anchor="middle" font-size="11" fill="currentColor">N</text><g id="needle"><line x1="0" y1="-28" x2="0" y2="20" stroke="var(--wind)" stroke-width="4" stroke-linecap="round"/><path d="M0 30 L-8 16 L8 16 Z" fill="var(--wind)"/></g></svg>
+<div><div class="big" id="sWind" style="color:var(--wind);font-size:32px"></div><div id="sFrom"></div></div></div>
+<div class="row"><span class="lbl">Flight computer</span><b id="sFC"></b></div>
+<div class="row"><span class="lbl">Airspeed calibration factor k</span><b id="sK"></b></div>
+</section>
+</div>
+
+<section class="card" aria-labelledby="altH">
+<div class="head"><h2 id="altH">Height through the flight</h2><div class="legend"><span style="color:var(--blue)">▮ thermals</span><span style="color:var(--bad)">▮ sensor alarm</span></div></div>
+<svg id="alt" class="chart" role="img" aria-label="Height over time with thermals and sensor alarms marked"></svg>
+<div class="legend" style="justify-content:space-between;margin-top:6px"><span id="tStart"></span><span id="tEnd"></span></div>
+</section>
+
+<section class="card" aria-labelledby="senH">
+<div class="head"><h2 id="senH">Sensor check</h2><span class="note">Rules from glider physics, the same as in the project</span></div>
+<ul class="issues" id="issues"></ul>
+</section>
+
+<section class="card" aria-labelledby="tabH">
+<div class="head"><h2 id="tabH">All thermals</h2><span class="note">Tap a row to show it on the map</span></div>
+<div class="scroll" style="max-height:520px;overflow-y:auto"><table><thead><tr><th>#</th><th>Time UTC</th><th>Height</th><th>Duration</th><th>Climb</th><th>Wind</th><th>From</th><th>Flight computer</th></tr></thead><tbody id="tbody"></tbody></table></div>
+</section>
+</div></main>
+
+<section style="padding:10px 0 48px"><div class="wrap">
+<h2 style="font-size:22px;margin-bottom:12px">How it works</h2>
+<div class="how">
+<div><b>1 · Read and clean</b>GPS fixes, heights and airspeed are read from the IGC file; broken fixes and engine running are removed.</div>
+<div><b>2 · Find the thermals</b>Where the glider keeps turning faster than 4°/s for at least 30 s and one full circle, it is circling in a thermal.</div>
+<div><b>3 · Work out the wind</b>Ground speed rises and falls as the glider circles. Fitting that wave, and the logged airspeed when present, gives the wind.</div>
+<div><b>4 · Check the sensors</b>Gaps, impossible jumps, frozen pressure height and frozen airspeed are flagged with simple physics rules.</div>
+</div>
+<p class="note" style="margin-top:14px">Tested on 14 real flights: with airspeed the wind error was about 0.5 m/s on test flights with a known wind. Each estimate comes from one thermal, so expect a few tenths of a m/s of scatter. This app is a simplified version of the research project at <a href="https://github.com/ajayvighnesh/glider-wind-anomaly">github.com/ajayvighnesh/glider-wind-anomaly</a>.</p>
+</div></section>
+<script>
+/* Thermal Wind – analysis core (browser + node).
+   Port of the Python pipeline: IGC parsing, cleaning, kinematics, circling detection,
+   wind per thermal (methods A and D) and rule-based sensor checks. */
+(function (root) {
+  'use strict';
+  const R_EARTH = 6371000;
+  const B_EXT = { FXA: ['fxa', 1], SIU: ['sat', 1], ENL: ['enl', 1], MOP: ['mop', 1], TAS: ['tas_kmh', 100], GSP: ['gsp_kmh', 100] };
+
+  // ------------------------------------------------------------ parsing
+  function extSpec(line) {
+    const n = parseInt(line.slice(1, 3), 10), body = line.slice(3), out = [];
+    for (let i = 0; i < 7 * n; i += 7) out.push([parseInt(body.slice(i, i + 2), 10), parseInt(body.slice(i + 2, i + 4), 10), body.slice(i + 4, i + 7)]);
+    return out;
+  }
+  const secs = (s) => +s.slice(0, 2) * 3600 + +s.slice(2, 4) * 60 + +s.slice(4, 6);
+  function latlon(s, dl) {
+    const v = +s.slice(0, dl) + +s.slice(dl, dl + 5) / 1000 / 60;
+    return 'SW'.includes(s[s.length - 1]) ? -v : v;
+  }
+  const num = (s) => { s = s.trim(); return /^-?\d+$/.test(s) ? parseInt(s, 10) : NaN; };
+
+  function parseIGC(text) {
+    const H = {}, B = [], K = [];
+    let bSpec = [], kSpec = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.replace(/\s+$/, '');
+      if (!line) continue;
+      const c = line[0];
+      if (c === 'B' && line.length >= 35) {
+        const r = { t: secs(line.slice(1, 7)), lat: latlon(line.slice(7, 15), 2), lon: latlon(line.slice(15, 24), 3),
+          valid: line[24] === 'A', altP: num(line.slice(25, 30)), altG: num(line.slice(30, 35)) };
+        for (const [s, e, code] of bSpec) if (e <= line.length && B_EXT[code]) { const [k, d] = B_EXT[code]; r[k] = num(line.slice(s - 1, e)) / d; }
+        B.push(r);
+      } else if (c === 'K' && line.length >= 7) {
+        const r = { t: secs(line.slice(1, 7)) };
+        for (const [s, e, code] of kSpec) if (e <= line.length) r[code] = line.slice(s - 1, e);
+        K.push(r);
+      } else if (c === 'H') {
+        const m = line.match(/^H[FOP]([A-Z]{3})[^:]*:?(.*)$/);
+        if (m && !(m[1] in H)) H[m[1]] = m[2].trim();
+      } else if (c === 'I') bSpec = extSpec(line);
+      else if (c === 'J') kSpec = extSpec(line);
+    }
+    // UTC midnight roll-over
+    let add = 0;
+    for (let i = 1; i < B.length; i++) { if (B[i].t + add - B[i - 1].t < -43200) add += 86400; B[i].t += add; }
+    const notes = [];
+    const kw = {};
+    for (const [s, e, code] of kSpec) kw[code] = e - s + 1;
+    let kwind = [];
+    if (K.length && 'WDI' in kw) {
+      let spd = null, div = 1;
+      if ('WSP' in kw) { spd = 'WSP'; div = kw.WSP === 5 ? 100 : 1; }
+      else if ('WVE' in kw && (kw.WVE === 3 || kw.WVE === 5)) { spd = 'WVE'; div = kw.WVE === 5 ? 100 : 1; }
+      else if ('WVE' in kw) notes.push('Flight-computer wind is in a format this app cannot read yet.');
+      if (spd) {
+        let a2 = 0;
+        for (let i = 0; i < K.length; i++) {
+          if (i && K[i].t + a2 - K[i - 1].t < -43200) a2 += 86400;
+          K[i].t += a2;
+          const d = num(K[i].WDI || ''), v = num(K[i][spd] || '') / div / 3.6;
+          if (isFinite(d) && isFinite(v)) kwind.push({ t: K[i].t, from: d, speed: v });
+        }
+      }
+    }
+    const hasTAS = B.length > 0 && B.filter((b) => b.tas_kmh > 20).length > 0.5 * B.length;
+    const date = H.DTE ? H.DTE.replace(/^DATE:/, '').replace(/\D/g, '').slice(0, 6) : '';
+    return {
+      fixes: B, kwind, notes, hasTAS, hasFC: kwind.length > 0,
+      header: { date: date.length === 6 ? `${date.slice(0, 2)}.${date.slice(2, 4)}.20${date.slice(4, 6)}` : '',
+        glider: H.GTY || '', reg: H.GID || '', logger: H.FTY || H.RFW || '' }
+    };
+  }
+
+  // ------------------------------------------------------------ helpers
+  const median = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); if (!b.length) return NaN; const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  function rollMedian(a, w) {
+    const h = w >> 1, out = new Array(a.length);
+    for (let i = 0; i < a.length; i++) out[i] = median(a.slice(Math.max(0, i - h), Math.min(a.length, i + h + 1)));
+    return out;
+  }
+  function segments(mask) {
+    const s = []; let st = -1;
+    for (let i = 0; i <= mask.length; i++) {
+      const v = i < mask.length && mask[i];
+      if (v && st < 0) st = i; else if (!v && st >= 0) { s.push([st, i]); st = -1; }
+    }
+    return s;
+  }
+  function tidy(mask, dt, minS = 30, gapS = 10) {
+    const m = mask.slice();
+    for (const [a, b] of segments(m.map((v) => !v))) if (a > 0 && b < m.length && (b - a) * dt <= gapS) for (let i = a; i < b; i++) m[i] = true;
+    for (const [a, b] of segments(m)) if ((b - a) * dt < minS) for (let i = a; i < b; i++) m[i] = false;
+    return m;
+  }
+  // Savitzky-Golay coefficients (least squares), window 2m+1, polynomial order p, derivative d
+  function sgCoef(m, p, d) {
+    const n = 2 * m + 1, A = [];
+    for (let k = -m; k <= m; k++) { const row = []; for (let j = 0; j <= p; j++) row.push(Math.pow(k, j)); A.push(row); }
+    const AtA = [];
+    for (let i = 0; i <= p; i++) { AtA.push([]); for (let j = 0; j <= p; j++) { let s = 0; for (let r = 0; r < n; r++) s += A[r][i] * A[r][j]; AtA[i].push(s); } }
+    const inv = invert(AtA), fact = [1, 1, 2, 6][d], c = [];
+    for (let r = 0; r < n; r++) { let s = 0; for (let j = 0; j <= p; j++) s += inv[d][j] * A[r][j]; c.push(s * fact); }
+    return c;
+  }
+  function invert(M) {
+    const n = M.length, A = M.map((r, i) => r.concat(Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))));
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+      [A[i], A[p]] = [A[p], A[i]];
+      const d = A[i][i]; for (let j = 0; j < 2 * n; j++) A[i][j] /= d;
+      for (let r = 0; r < n; r++) if (r !== i) { const f = A[r][i]; for (let j = 0; j < 2 * n; j++) A[r][j] -= f * A[i][j]; }
+    }
+    return A.map((r) => r.slice(n));
+  }
+  function solve3(AtA, Atb) { const inv = invert(AtA); return [0, 1, 2].map((i) => inv[i][0] * Atb[0] + inv[i][1] * Atb[1] + inv[i][2] * Atb[2]); }
+  const windFrom = (wE, wN) => ((Math.atan2(-wE, -wN) * 180 / Math.PI) + 360) % 360;
+
+  // ------------------------------------------------------------ cleaning + grid + kinematics
+  function prepare(fl) {
+    let f = fl.fixes.filter((b) => b.valid !== false && isFinite(b.lat) && isFinite(b.lon) && !(b.lat === 0 && b.lon === 0));
+    // duplicates / backwards time
+    const g = [];
+    for (const b of f) if (!g.length || b.t > g[g.length - 1].t) g.push(b);
+    f = g;
+    if (f.length < 100) throw new Error('This file has too few valid GPS fixes to analyse.');
+    const dts = []; for (let i = 1; i < f.length; i++) dts.push(f[i].t - f[i - 1].t);
+    const dt = Math.max(1, Math.round(median(dts)));
+    // engine: ENL or MOP > 500 for >= 10 s, padded 60 s
+    const engRaw = f.map((b) => (b.enl > 500) || (b.mop > 500));
+    const eng = new Array(f.length).fill(false);
+    for (const [a, b] of segments(engRaw)) if (f[b - 1].t - f[a].t >= 10) {
+      const t0 = f[a].t - 60, t1 = f[b - 1].t + 60;
+      for (let i = 0; i < f.length; i++) if (f[i].t >= t0 && f[i].t <= t1) eng[i] = true;
+    }
+    // uniform grid aligned to the first fix
+    const t0 = f[0].t, n = Math.floor((f[f.length - 1].t - t0) / dt) + 1;
+    const grid = []; let j = 0;
+    const lat0 = median(f.map((b) => b.lat)), lon0 = median(f.map((b) => b.lon));
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * dt;
+      while (j < f.length - 2 && f[j + 1].t <= t) j++;
+      const a = f[j], b = f[j + 1];
+      const gapBig = b.t - a.t > Math.max(10, 5 * dt);
+      const w = (t - a.t) / (b.t - a.t);
+      const L = (k) => (isFinite(a[k]) && isFinite(b[k]) ? a[k] + (b[k] - a[k]) * Math.min(Math.max(w, 0), 1) : NaN);
+      grid.push({ t, lat: gapBig ? NaN : L('lat'), lon: gapBig ? NaN : L('lon'), altP: L('altP'), altG: L('altG'),
+        tas: fl.hasTAS ? L('tas_kmh') / 3.6 : NaN, engine: eng[j] || eng[j + 1] });
+    }
+    // kinematics: SG derivatives, window ~9 s
+    const m = Math.max(2, Math.round(9 / dt) >> 1), p = (2 * m + 1 > 5 || dt <= 2) ? 2 : 3;
+    const c1 = sgCoef(m, p, 1), c2 = sgCoef(m, p, 2);
+    const latR = grid.map((r) => r.lat * Math.PI / 180), lonR = grid.map((r) => r.lon * Math.PI / 180);
+    const ap = grid.map((r) => r.altP);
+    for (let i = 0; i < n; i++) {
+      const r = grid[i];
+      r.x = (r.lon - lon0) * Math.PI / 180 * R_EARTH * Math.cos(lat0 * Math.PI / 180);
+      r.y = (r.lat - lat0) * Math.PI / 180 * R_EARTH;
+      if (i < m || i >= n - m) { r.vE = r.vN = r.turn = r.climb = NaN; continue; }
+      let dLon = 0, dLat = 0, ddLon = 0, ddLat = 0, dA = 0;
+      for (let k = -m; k <= m; k++) {
+        dLon += c1[k + m] * lonR[i + k]; dLat += c1[k + m] * latR[i + k];
+        ddLon += c2[k + m] * lonR[i + k]; ddLat += c2[k + m] * latR[i + k]; dA += c1[k + m] * ap[i + k];
+      }
+      const kE = R_EARTH * Math.cos(latR[i]);
+      r.vE = kE * dLon / dt; r.vN = R_EARTH * dLat / dt;
+      const aE = kE * ddLon / (dt * dt), aN = R_EARTH * ddLat / (dt * dt);
+      r.gs = Math.hypot(r.vE, r.vN);
+      r.turn = (r.vN * aE - r.vE * aN) / (r.gs * r.gs) * 180 / Math.PI;
+      r.climb = dA / dt;
+    }
+    // flying: rolling median ground speed > 30 km/h, not engine
+    const gsMed = rollMedian(grid.map((r) => (isFinite(r.gs) ? r.gs * 3.6 : NaN)), (Math.round(30 / dt) | 1));
+    grid.forEach((r, i) => { r.usable = gsMed[i] > 30 && !r.engine && isFinite(r.vE); });
+    // flight-computer wind on the grid (nearest K record within 60 s)
+    if (fl.kwind.length) {
+      let k = 0;
+      for (const r of grid) {
+        while (k < fl.kwind.length - 1 && Math.abs(fl.kwind[k + 1].t - r.t) <= Math.abs(fl.kwind[k].t - r.t)) k++;
+        const kk = fl.kwind[k];
+        if (Math.abs(kk.t - r.t) <= 60) { r.fcFrom = kk.from; r.fcSpeed = kk.speed; }
+      }
+    }
+    return { grid, dt, fixes: f, lat0, lon0 };
+  }
+
+  // ------------------------------------------------------------ circling (tuned threshold rule)
+  function circling(P, thr = 4, winS = 15) {
+    const { grid, dt } = P;
+    const w = Math.max(3, Math.round(winS / dt) | 1);
+    const r = rollMedian(grid.map((g) => (isFinite(g.turn) ? Math.min(Math.abs(g.turn), 60) : 0)), w);
+    return tidy(r.map((v, i) => v > thr && grid[i].usable), dt);
+  }
+
+  // ------------------------------------------------------------ wind
+  function fitSine(vE, vN) {
+    const AtA = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Atb = [0, 0, 0];
+    for (let i = 0; i < vE.length; i++) {
+      const gs = Math.hypot(vE[i], vN[i]), trk = Math.atan2(vE[i], vN[i]), row = [1, Math.cos(trk), Math.sin(trk)];
+      for (let a = 0; a < 3; a++) { Atb[a] += row[a] * gs; for (let b = 0; b < 3; b++) AtA[a][b] += row[a] * row[b]; }
+    }
+    const [V, a, b] = solve3(AtA, Atb);
+    return { wE: b, wN: a, V };
+  }
+  function fitTAS(vE, vN, tas, start) {
+    let p = [start[0], start[1], 1.0];
+    for (let it = 0; it < 30; it++) {
+      const AtA = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Atb = [0, 0, 0];
+      for (let i = 0; i < vE.length; i++) {
+        const dx = vE[i] - p[0], dy = vN[i] - p[1], d = Math.hypot(dx, dy) || 1e-6;
+        const r = d - p[2] * tas[i];
+        const wgt = 1 / Math.sqrt(1 + r * r);                      // soft_l1
+        const J = [-dx / d, -dy / d, -tas[i]];
+        for (let a = 0; a < 3; a++) { Atb[a] -= wgt * J[a] * r; for (let b = 0; b < 3; b++) AtA[a][b] += wgt * J[a] * J[b]; }
+      }
+      const step = solve3(AtA, Atb);
+      p = p.map((v, i) => v + step[i]);
+      if (Math.hypot(step[0], step[1]) < 1e-4) break;
+    }
+    return { wE: p[0], wN: p[1], k: p[2] };
+  }
+  function thermals(P, mask) {
+    const { grid, dt } = P, out = [];
+    for (const [a, b] of segments(mask)) {
+      const s = grid.slice(a, b).filter((g) => isFinite(g.vE) && isFinite(g.vN));
+      if (s.length < 10) continue;
+      const turnDeg = Math.abs(s.reduce((acc, g) => acc + (isFinite(g.turn) ? g.turn * dt : 0), 0));
+      if (turnDeg < 360) continue;
+      const vE = s.map((g) => g.vE), vN = s.map((g) => g.vN);
+      const A = fitSine(vE, vN);
+      const th = { i0: a, i1: b, t0: grid[a].t, t1: grid[b - 1].t, tMid: (grid[a].t + grid[b - 1].t) / 2, duration: (b - a) * dt,
+        turns: turnDeg / 360, lat: mean(s.map((g) => g.lat)), lon: mean(s.map((g) => g.lon)),
+        alt: mean(s.map((g) => (isFinite(g.altG) ? g.altG : g.altP))), climb: mean(s.map((g) => g.climb).filter(isFinite)),
+        A: { speed: Math.hypot(A.wE, A.wN), from: windFrom(A.wE, A.wN), wE: A.wE, wN: A.wN } };
+      const tas = s.map((g) => g.tas);
+      if (tas.filter((v) => v > 10).length > 0.9 * tas.length) {
+        const D = fitTAS(vE, vN, tas, [A.wE, A.wN]);
+        th.D = { speed: Math.hypot(D.wE, D.wN), from: windFrom(D.wE, D.wN), wE: D.wE, wN: D.wN, k: D.k };
+        th.tasStd = std(tas) * 3.6;
+      }
+      const fc = s.filter((g) => isFinite(g.fcSpeed));
+      if (fc.length > 0.5 * s.length) {
+        let e = 0, nn = 0;
+        for (const g of fc) { const r = g.fcFrom * Math.PI / 180; e += -g.fcSpeed * Math.sin(r); nn += -g.fcSpeed * Math.cos(r); }
+        e /= fc.length; nn /= fc.length;
+        th.FC = { speed: Math.hypot(e, nn), from: windFrom(e, nn), wE: e, wN: nn };
+      }
+      th.best = th.D || th.A; th.method = th.D ? 'D' : 'A';
+      if (th.FC) th.diffFC = Math.hypot(th.best.wE - th.FC.wE, th.best.wN - th.FC.wN);
+      out.push(th);
+    }
+    return out;
+  }
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const std = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) * (v - m)))); };
+
+  // ------------------------------------------------------------ sensor checks (physical rules)
+  function sensorChecks(P, hasTAS) {
+    // only fixes inside the airborne, engine-off part of the flight (as in the Python pipeline)
+    const ok = new Set(P.grid.filter((g) => g.usable).map((g) => g.t));
+    const f = P.fixes.filter((b) => ok.has(b.t)), n = f.length, issues = [];
+    if (n < 10) return [];
+    const t = f.map((b) => b.t), dts = []; for (let i = 1; i < n; i++) dts.push(t[i] - t[i - 1]);
+    const mdt = median(dts) || 1;
+    const lat0 = P.lat0 * Math.PI / 180;
+    const x = f.map((b) => (b.lon - P.lon0) * Math.PI / 180 * R_EARTH * Math.cos(lat0)), y = f.map((b) => (b.lat - P.lat0) * Math.PI / 180 * R_EARTH);
+    const flag = (i, type, detail) => issues.push({ i, t: t[i], type, detail });
+    for (let i = 1; i < n - 1; i++) {
+      const dt = t[i] - t[i - 1];
+      if (dt / mdt > 3) flag(i, 'Missing fixes', `${Math.round(dt)} s without a GPS fix`);
+      const sp = Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]) / Math.max(dt, 0.5);
+      if (sp > 120) flag(i, 'Impossible speed', `${Math.round(sp * 3.6)} km/h between two fixes`);
+      const w = (t[i] - t[i - 1]) / (t[i + 1] - t[i - 1]);
+      const ix = x[i - 1] + (x[i + 1] - x[i - 1]) * w, iy = y[i - 1] + (y[i + 1] - y[i - 1]) * w;
+      const off = Math.hypot(x[i] - ix, y[i] - iy);
+      if (off / (mdt * mdt) > 40 && sp <= 120) flag(i, 'Position jump', `${Math.round(off)} m off the track`);
+      const a0 = f[i - 1].altP, a1 = f[i].altP, a2 = f[i + 1].altP;
+      if ([a0, a1, a2].every(isFinite)) {
+        const ia = a0 + (a2 - a0) * w;
+        if (Math.abs(a1 - ia) > 25) flag(i, 'Altitude jump', `pressure altitude ${Math.round(Math.abs(a1 - ia))} m off its neighbours`);
+        else if (Math.abs(a2 - a0) / (t[i + 1] - t[i - 1]) > 30) flag(i, 'Impossible climb', `${Math.round(Math.abs(a2 - a0) / (t[i + 1] - t[i - 1]))} m/s vertical speed`);
+      }
+    }
+    // run length of unchanged values (seconds), for every sample of the run
+    const runLen = (key) => {
+      const out = new Array(n).fill(0); let st = 0;
+      for (let i = 1; i <= n; i++) {
+        if (i < n && f[i][key] === f[i - 1][key]) continue;
+        for (let k = st; k < i; k++) out[k] = t[i - 1] - t[st];
+        st = i;
+      }
+      return out;
+    };
+    const frozenP = runLen('altP'), w20 = Math.max(1, Math.round(20 / mdt));
+    const dG = f.map((b, i) => (i ? Math.abs(b.altG - f[i - 1].altG) || 0 : 0));
+    let roll = 0;
+    for (let i = 0; i < n; i++) {
+      roll += dG[i]; if (i >= w20) roll -= dG[i - w20];
+      if (frozenP[i] >= 10 && roll > 10) flag(i, 'Pressure height stuck', `unchanged for ${Math.round(frozenP[i])} s while GPS height moved`);
+    }
+    if (hasTAS) { const fr = runLen('tas_kmh'); for (let i = 0; i < n; i++) if (fr[i] >= 5) flag(i, 'Airspeed stuck', `unchanged for ${Math.round(fr[i])} s`); }
+    // merge flags of the same type closer than 10 s into one event
+    issues.sort((a, b) => a.t - b.t);
+    const ev = [], last = {};
+    for (const is of issues) {
+      const l = last[is.type];
+      if (l && is.t - l.tEnd <= 10) { l.tEnd = is.t; l.n++; } else { const e = { ...is, tEnd: is.t, n: 1 }; ev.push(e); last[is.type] = e; }
+    }
+    return ev;
+  }
+
+  function analyse(text) {
+    const fl = parseIGC(text);
+    if (!fl.fixes.length) throw new Error('No GPS fixes (B records) found. Is this an IGC flight log?');
+    const P = prepare(fl);
+    const mask = circling(P);
+    const th = thermals(P, mask);
+    const issues = sensorChecks(P, fl.hasTAS);
+    const g = P.grid, fixes = P.fixes;
+    return { header: fl.header, notes: fl.notes, hasTAS: fl.hasTAS, hasFC: fl.hasFC, dt: P.dt, grid: g, mask, thermals: th, issues,
+      nFixes: fixes.length, t0: fixes[0].t, t1: fixes[fixes.length - 1].t,
+      engineMin: g.filter((r) => r.engine).length * P.dt / 60 };
+  }
+
+  const api = { parseIGC, prepare, circling, thermals, sensorChecks, analyse, windFrom, median };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TW = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hm = (t) => { t = Math.round(t) % 86400; return String(Math.floor(t / 3600)).padStart(2, '0') + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0'); };
+  const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const dirName = (deg) => DIRS[Math.round(deg / 45) % 8];
+  const METHODS = { D: 'Airspeed (D)', A: 'GPS only (A)', FC: 'Computer' };
+  const METHOD_NOTE = {
+    D: 'Uses the logged airspeed: the most accurate method (about 0.5 m/s error in tests).',
+    A: 'Fits the fast–slow wave of ground speed in each circle. Works for any log.',
+    FC: 'The wind the glider’s own flight computer wrote into the log.'
+  };
+  const HELP = {
+    'Missing fixes': ['The logger stopped writing positions for a while.', 'Usually harmless (weak GPS signal). Many long gaps can mean a loose antenna.'],
+    'Impossible speed': ['Two positions are too far apart for a glider to fly between them.', 'A GPS glitch. These points are ignored for the wind.'],
+    'Position jump': ['One position jumps off the track and back.', 'A GPS glitch. These points are ignored for the wind.'],
+    'Altitude jump': ['The pressure height jumps away from its neighbours.', 'Check the static ports and pressure sensor if it happens often.'],
+    'Impossible climb': ['The height changes faster than a glider can climb or sink.', 'Pressure sensor glitch: check the logger.'],
+    'Pressure height stuck': ['Pressure height stayed frozen while the GPS height kept changing.', 'The pressure sensor may have frozen. Have the logger checked if it repeats.'],
+    'Airspeed stuck': ['The airspeed reading did not change at all for several seconds.', 'Check the pitot tube and airspeed sensor before the next flight.']
+  };
+  let R = null, sel = 0, method = 'D';
+
+  // ---------------------------------------------------------------- loading
+  const status = (msg, err) => { $('status').textContent = msg; $('status').className = err ? 'err' : ''; };
+  function run(text, name) {
+    status('Analysing ' + name + '…');
+    setTimeout(() => {
+      try {
+        const t0 = performance.now();
+        R = TW.analyse(text);
+        if (!R.thermals.length) {
+          status('No thermals with a full circle were found in ' + name + '. The wind can only be worked out from circling flight (a ridge or wave flight has none).', true);
+          return;
+        }
+        R.name = name;
+        sel = R.thermals.reduce((b, th, i, a) => (th.duration > a[b].duration ? i : b), 0);
+        method = R.thermals.some((t) => t.D) ? 'D' : 'A';
+        render();
+        status('Done in ' + Math.round(performance.now() - t0) + ' ms. Results below.');
+        $('out').hidden = false;
+        $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) { status(e.message || 'This file could not be read as an IGC flight log.', true); }
+    }, 30);
+  }
+  async function readFile(f) {
+    if (!f) return;
+    if (!/\.igc$/i.test(f.name)) { status('Please choose an .igc flight log.', true); return; }
+    const buf = await f.arrayBuffer();
+    run(new TextDecoder('latin1').decode(buf), f.name);
+  }
+  $('file').addEventListener('change', (e) => readFile(e.target.files[0]));
+  const zone = $('zone');
+  ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
+  zone.addEventListener('drop', (e) => readFile(e.dataTransfer.files[0]));
+  $('demo').addEventListener('click', async () => {
+    status('Loading the example flight…');
+    try {
+      const r = await fetch('examples/F10_Bitterwasser.igc');
+      if (!r.ok) throw new Error();
+      const buf = await r.arrayBuffer();
+      run(new TextDecoder('latin1').decode(buf), 'example flight (Bitterwasser)');
+    } catch (e) { status('The example flight could not be loaded here. Try one of your own files.', true); }
+  });
+  $('again').addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); $('file').value = ''; });
+
+  // ---------------------------------------------------------------- helpers
+  const best = (th) => (method === 'FC' ? th.FC : method === 'A' ? th.A : th.D || th.A);
+  function typical() {
+    const w = R.thermals.map((t) => t.D || t.A);
+    const e = w.reduce((s, v) => s + v.wE, 0) / w.length, n = w.reduce((s, v) => s + v.wN, 0) / w.length;
+    return { speed: TW.median(w.map((v) => v.speed)), from: TW.windFrom(e, n) };
+  }
+  const chip = (txt, cls) => `<span class="chip ${cls || ''}">${esc(txt)}</span>`;
+
+  // ---------------------------------------------------------------- render
+  function render() {
+    const h = R.header, th = R.thermals;
+    $('title').textContent = (h.glider ? h.glider + ' · ' : '') + R.name;
+    $('meta').innerHTML = [h.date && chip(h.date), chip(hm(R.t0) + '–' + hm(R.t1) + ' UTC'), chip(((R.t1 - R.t0) / 3600).toFixed(1) + ' h'),
+      chip(R.nFixes.toLocaleString('en') + ' GPS fixes'), h.logger && chip(h.logger),
+      R.hasTAS ? chip('Airspeed logged', 'ok') : chip('No airspeed: GPS-only wind', 'warn'),
+      R.hasFC ? chip('Flight-computer wind logged', 'ok') : chip('No flight-computer wind', ''),
+      R.engineMin > 1 ? chip('Engine ' + Math.round(R.engineMin) + ' min (left out)', '') : ''].filter(Boolean).join('');
+    $('notes').hidden = !R.notes.length; $('notes').textContent = R.notes.join(' ');
+    const ty = typical();
+    $('wSpeed').textContent = ty.speed.toFixed(1) + ' m/s';
+    $('wDir').textContent = 'from the ' + dirName(ty.from) + ' (' + Math.round(ty.from) + '°) · ' + Math.round(ty.speed * 3.6) + ' km/h';
+    $('nTh').textContent = th.length;
+    $('nThSub').textContent = 'each with at least one full circle';
+    const d = th.filter((t) => t.diffFC != null).map((t) => t.diffFC);
+    if (d.length) {
+      const m = TW.median(d);
+      $('fc').textContent = m.toFixed(1) + ' m/s';
+      $('fc').style.color = m < 1 ? 'var(--ok)' : 'var(--warn)';
+      $('fcSub').textContent = 'typical difference over ' + d.length + ' thermals' + (m < 1 ? ': good agreement' : '');
+    } else { $('fc').textContent = '—'; $('fc').style.color = ''; $('fcSub').textContent = 'this log has no flight-computer wind to compare with'; }
+    const n = R.issues.length, serious = R.issues.filter((i) => i.type !== 'Missing fixes').length;
+    $('sens').textContent = n === 0 ? 'All good' : (serious === 0 && n <= 5 ? 'Minor' : n + ' alarms');
+    $('sens').style.color = n === 0 ? 'var(--ok)' : (serious === 0 && n <= 5 ? 'var(--ok)' : 'var(--warn)');
+    $('sensSub').textContent = n === 0 ? 'no faulty sensor readings found' : (serious === 0 ? n + ' short GPS gap' + (n > 1 ? 's' : '') + ' only' : n + ' things to look at, listed below');
+    $('seg').innerHTML = ['D', 'A', 'FC'].map((k) => {
+      const has = k === 'A' || (k === 'D' && th.some((t) => t.D)) || (k === 'FC' && th.some((t) => t.FC));
+      return `<button type="button" data-m="${k}" aria-pressed="${k === method}" ${has ? '' : 'disabled'}>${METHODS[k]}</button>`;
+    }).join('');
+    renderIssues(); renderTable(); renderSel(); drawMap(); drawAlt();
+    $('tStart').textContent = hm(R.t0) + ' UTC'; $('tEnd').textContent = hm(R.t1) + ' UTC';
+  }
+
+  function renderSel() {
+    const t = R.thermals[sel], w = best(t) || t.D || t.A;
+    $('thH').textContent = 'Thermal ' + (sel + 1) + ' · ' + hm(t.tMid) + ' UTC';
+    $('sAlt').textContent = Math.round(t.alt).toLocaleString('en') + ' m';
+    $('sDur').textContent = Math.round(t.duration) + ' s · ' + t.turns.toFixed(1) + ' turns';
+    $('sClimb').textContent = (isFinite(t.climb) ? t.climb.toFixed(1) : '–') + ' m/s';
+    $('sWind').textContent = w ? w.speed.toFixed(1) + ' m/s' : '—';
+    $('sFrom').textContent = w ? 'from the ' + dirName(w.from) + ' (' + Math.round(w.from) + '°)' : 'not available for this thermal';
+    $('needle').setAttribute('transform', 'rotate(' + (w ? w.from : 0) + ')');
+    $('sFC').textContent = t.FC ? t.FC.speed.toFixed(1) + ' m/s from ' + Math.round(t.FC.from) + '°' : 'not logged';
+    $('sK').textContent = t.D ? t.D.k.toFixed(2) : 'needs airspeed';
+    $('mName').textContent = METHOD_NOTE[method] + (method === 'FC' && !t.FC ? ' Not logged for this thermal.' : '');
+    for (const b of $('seg').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.m === method);
+    for (const r of $('tbody').rows) r.classList.toggle('sel', +r.dataset.i === sel);
+    drawMap();
+  }
+
+  function renderIssues() {
+    if (!R.issues.length) { $('issues').innerHTML = `<li>${chip('OK', 'ok')}<div><b>No faulty sensor readings found.</b><div class="note">Positions, heights${R.hasTAS ? ' and airspeed' : ''} all behaved like a real glider.</div></div></li>`; return; }
+    const by = {};
+    for (const i of R.issues) (by[i.type] = by[i.type] || []).push(i);
+    $('issues').innerHTML = Object.entries(by).map(([type, list]) => {
+      const [what, todo] = HELP[type] || ['', ''];
+      const cls = type === 'Missing fixes' ? 'warn' : 'bad';
+      const times = list.slice(0, 6).map((i) => hm(i.t) + ' (' + esc(i.detail) + ')').join(', ') + (list.length > 6 ? ', …' : '');
+      return `<li>${chip(list.length + '×', cls)}<div><b>${esc(type)}</b> · ${esc(what)}<div class="note">${times}</div><div class="note"><b>What to do:</b> ${esc(todo)}</div></div></li>`;
+    }).join('');
+  }
+
+  function renderTable() {
+    $('tbody').innerHTML = R.thermals.map((t, i) => {
+      const w = t.D || t.A;
+      return `<tr data-i="${i}" tabindex="0"><td>${i + 1}</td><td>${hm(t.tMid)}</td><td>${Math.round(t.alt).toLocaleString('en')} m</td><td>${Math.round(t.duration)} s</td><td>${isFinite(t.climb) ? t.climb.toFixed(1) : '–'} m/s</td><td><b>${w.speed.toFixed(1)} m/s</b></td><td>${Math.round(w.from)}° ${dirName(w.from)}</td><td>${t.FC ? t.FC.speed.toFixed(1) + ' m/s · ' + Math.round(t.FC.from) + '°' : '–'}</td></tr>`;
+    }).join('');
+  }
+
+  // ---------------------------------------------------------------- map
+  function drawMap() {
+    const svg = $('map'), W = svg.clientWidth || 700, H = Math.min(560, Math.max(300, W * 0.62));
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px';
+    const g = R.grid.filter((p) => isFinite(p.x) && isFinite(p.y));
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of g) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const pad = 30, s = Math.min((W - 2 * pad) / (x1 - x0 || 1), (H - 2 * pad) / (y1 - y0 || 1));
+    const ox = (W - (x1 - x0) * s) / 2, oy = (H - (y1 - y0) * s) / 2;
+    const X = (x) => ox + (x - x0) * s, Y = (y) => H - oy - (y - y0) * s;
+    const step = Math.max(1, Math.round(g.length / 2500));
+    let d = '';
+    for (let i = 0; i < g.length; i += step) d += (i ? 'L' : 'M') + X(g[i].x).toFixed(1) + ' ' + Y(g[i].y).toFixed(1);
+    const maxS = Math.max(...R.thermals.map((t) => (t.D || t.A).speed)), L = Math.min(W, H) * 0.09 / (maxS || 1);
+    const marks = R.thermals.map((t, i) => {
+      const w = best(t) || t.D || t.A, p = R.grid[Math.round((t.i0 + t.i1) / 2)];
+      const cx = X(p.x), cy = Y(p.y), a = (w.from + 180) * Math.PI / 180;
+      const ex = cx + w.speed * L * Math.sin(a), ey = cy - w.speed * L * Math.cos(a), on = i === sel;
+      return `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="var(--wind)" stroke-width="${on ? 4 : 2.5}" stroke-linecap="round"/>` +
+        `<circle data-i="${i}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${on ? 10 : 6}" fill="${on ? 'var(--blue)' : 'var(--card)'}" stroke="var(--blue)" stroke-width="2" style="cursor:pointer" tabindex="0" role="button" aria-label="Thermal ${i + 1}"/>`;
+    }).join('');
+    svg.innerHTML = `<path d="${d}" fill="none" stroke="#8FA6C8" stroke-width="1.5" stroke-linejoin="round"/>${marks}` +
+      `<g transform="translate(${W - 36} 40)"><circle r="20" fill="var(--card)" stroke="var(--line)"/><path d="M0 -13 L5 2 L0 -2 L-5 2 Z" fill="currentColor"/><text y="-24" text-anchor="middle" font-size="11" fill="currentColor">N</text></g>`;
+  }
+  function drawAlt() {
+    const svg = $('alt'), W = svg.clientWidth || 700, H = 180;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px';
+    const g = R.grid, t0 = g[0].t, t1 = g[g.length - 1].t;
+    const al = g.map((p) => (isFinite(p.altP) ? p.altP : p.altG)).filter(isFinite);
+    const a0 = Math.min(...al), a1 = Math.max(...al);
+    const X = (t) => (t - t0) / (t1 - t0) * W, Y = (a) => H - 8 - (a - a0) / ((a1 - a0) || 1) * (H - 16);
+    const step = Math.max(1, Math.round(g.length / 1500));
+    let d = '', first = true;
+    for (let i = 0; i < g.length; i += step) { const a = isFinite(g[i].altP) ? g[i].altP : g[i].altG; if (!isFinite(a)) continue; d += (first ? 'M' : 'L') + X(g[i].t).toFixed(1) + ' ' + Y(a).toFixed(1); first = false; }
+    const bands = R.thermals.map((t, i) => `<rect x="${X(t.t0).toFixed(1)}" y="0" width="${Math.max(1.5, X(t.t1) - X(t.t0)).toFixed(1)}" height="${H}" fill="var(--blue)" opacity="${i === sel ? 0.5 : 0.16}"/>`).join('');
+    const iss = R.issues.map((i) => `<line x1="${X(i.t).toFixed(1)}" x2="${X(i.t).toFixed(1)}" y1="0" y2="${H}" stroke="var(--bad)" stroke-width="2" stroke-dasharray="4 3"/>`).join('');
+    svg.innerHTML = bands + iss + `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+      `<text x="6" y="16" font-size="12" fill="currentColor">${Math.round(a1).toLocaleString('en')} m</text><text x="6" y="${H - 6}" font-size="12" fill="currentColor">${Math.round(a0).toLocaleString('en')} m</text>`;
+  }
+
+  // ---------------------------------------------------------------- interaction
+  const pick = (i) => { sel = i; renderSel(); drawAlt(); };
+  $('map').addEventListener('click', (e) => { const i = e.target.dataset && e.target.dataset.i; if (i != null) pick(+i); });
+  $('map').addEventListener('keydown', (e) => { const i = e.target.dataset && e.target.dataset.i; if (i != null && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(+i); } });
+  $('tbody').addEventListener('click', (e) => { const r = e.target.closest('tr'); if (r) pick(+r.dataset.i); });
+  $('tbody').addEventListener('keydown', (e) => { const r = e.target.closest('tr'); if (r && e.key === 'Enter') pick(+r.dataset.i); });
+  $('seg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) { method = b.dataset.m; renderSel(); } });
+  $('copy').addEventListener('click', async () => {
+    const rows = [['thermal', 'time_utc', 'height_m', 'duration_s', 'climb_ms', 'wind_ms', 'wind_from_deg', 'method', 'fc_wind_ms', 'fc_from_deg']];
+    R.thermals.forEach((t, i) => { const w = t.D || t.A; rows.push([i + 1, hm(t.tMid), Math.round(t.alt), Math.round(t.duration), isFinite(t.climb) ? t.climb.toFixed(2) : '', w.speed.toFixed(2), Math.round(w.from), t.D ? 'D' : 'A', t.FC ? t.FC.speed.toFixed(2) : '', t.FC ? Math.round(t.FC.from) : '']); });
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    try { await navigator.clipboard.writeText(csv); $('copy').textContent = 'Copied ' + R.thermals.length + ' rows'; }
+    catch (e) { $('copy').textContent = 'Copy not allowed here'; }
+    setTimeout(() => { $('copy').textContent = 'Copy results (CSV)'; }, 2500);
+  });
+  const ro = new ResizeObserver(() => { if (R) { drawMap(); drawAlt(); } });
+  ro.observe($('map'));
+}
+</script>
+</body></html>

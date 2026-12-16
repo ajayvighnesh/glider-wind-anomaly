@@ -38,6 +38,7 @@ glider-wind-anomaly/
 │   └── 06b_validation_figs.py
 ├── results/                tables per step (CSV) and circling masks
 ├── reports/figures/        all figures
+├── app/                browser web app: drop an IGC file, get thermals, wind and a sensor check
 ├── docs/
 │   ├── Ajay_Vignesh_Project_Pack_Glider_Wind_Anomaly.pdf  all documents in one PDF
 │   ├── cover_letter/       project cover letter: LaTeX source and PDF
@@ -93,6 +94,8 @@ Intermediate data (`data/processed/`, `data/clean/`) is not stored in the reposi
   - GPS noise (0.5-5 m) and logging interval (1-8 s) hardly affect the wind estimates on synthetic flights; airspeed variation within a thermal is the main error source.
   - The anomaly ensemble finds every position jump of 25 m or more, altitude drifts of 100 m (91 %) and airspeed biases of 30 % (92 %).
   - Against ECMWF model wind, all methods differ by about 2.7 m/s (median), close to the 2.1 m/s by which nearby gliders differ from each other: the model comparison shows no large bias but cannot rank the methods.
+
+**Web app:** `app/` holds a browser version of the analysis. Drop an IGC file and it shows the thermals, the wind in each one and a sensor check (see `app/README.md`).
 
 A 90-second animated explainer of the project: `docs/video/Glider_Wind_and_Anomaly_Detection_Explainer.mp4`.
 

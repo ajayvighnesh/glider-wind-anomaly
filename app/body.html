@@ -1,0 +1,124 @@
+<style>
+.top{background:var(--navy);color:#fff}.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-block:14px}
+.brand{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:20px}
+.top a{color:#C9D6EA;font-size:14px}
+.hero{background:var(--navy);color:#fff;padding:28px 0 40px}
+.hero h1{font-size:clamp(32px,5vw,48px);line-height:1.05}.hero p{color:#C9D6EA;max-width:640px;margin:12px 0 0}
+.drop{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.zone{border:2px dashed #6F8DB8;border-radius:16px;padding:28px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;cursor:pointer;background:rgba(255,255,255,0.04);min-height:190px}
+.zone.over{background:rgba(106,167,240,0.18);border-color:#6AA7F0}
+.zone b{font-size:18px}.zone span{color:#C9D6EA;font-size:14px}
+.side{display:flex;flex-direction:column;gap:12px;justify-content:center}
+.side button{background:#fff;color:#14213D;border-color:#fff}
+.side p{margin:0;color:#C9D6EA;font-size:14px}
+#status{margin-top:16px;color:#fff;font-weight:600;min-height:24px}
+#status.err{color:#FFB4AB}
+</style>
+<header class="top"><div class="wrap">
+<div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#1F66C1"/><path d="M6 17 L24 12 M12 15.5 L9 22 M13 15 L18 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>Thermal Wind</div>
+<a href="https://github.com/ajayvighnesh/glider-wind-anomaly">How it works · GitHub</a>
+</div></header>
+<section class="hero"><div class="wrap">
+<h1>What was the wind on your flight?</h1>
+<p>Drop a glider flight log (IGC). The app finds your thermals, works out the wind in each one, and checks whether any sensor gave wrong readings. Your file never leaves this browser.</p>
+<div class="drop">
+<label class="zone" id="zone" for="file">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#9EC2F2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+<b>Drop your .igc file here, or tap to choose</b>
+<span>Any glider logger. Airspeed in the log makes the wind more accurate.</span>
+<input id="file" type="file" accept=".igc,.IGC" style="position:absolute;width:1px;height:1px;opacity:0">
+</label>
+<div class="side">
+<button type="button" id="demo">Try an example flight</button>
+<p>Example: an Arcus M over Bitterwasser, Namibia, 15 Dec 2026, from WeGlide (flight 1270568).</p>
+</div>
+</div>
+<div id="status" role="status" aria-live="polite"></div>
+</div></section>
+
+<style>
+#out{padding:26px 0 40px}#out .wrap{display:flex;flex-direction:column;gap:18px}
+.answer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.answer .card{display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:13px;color:var(--mute)}.big{font-size:40px;font-weight:700;line-height:1.1}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+.mapcard{grid-column:1/-1}
+@media(min-width:1000px){.grid2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.mapcard{grid-column:auto}}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.head h2{font-size:19px}
+svg.chart{display:block;width:100%;border-radius:10px;background:var(--soft)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button[aria-pressed=true]{background:#1F66C1;color:#fff;border-color:#1F66C1}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{background:var(--soft);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}.stats b{display:block;color:var(--ink);font-size:16px}
+.windbox{display:flex;align-items:center;gap:16px;background:var(--warnbg);border-radius:12px;padding:12px 14px}
+.row{display:flex;justify-content:space-between;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+ul.issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+ul.issues li{display:flex;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--card)}tbody tr{cursor:pointer}tbody tr:hover td{background:var(--soft)}tr.sel td{background:var(--soft);font-weight:600}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+.how div{border-left:0;background:var(--soft);border-radius:12px;padding:14px}.how b{display:block;margin-bottom:4px}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<main id="out" hidden><div class="wrap">
+<div class="head" style="margin:0"><div><h2 id="title" style="font-size:26px"></h2><div class="meta" id="meta" style="margin-top:8px"></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="copy">Copy results (CSV)</button><button type="button" id="again" class="primary">Analyse another flight</button></div></div>
+<p id="notes" class="note" hidden></p>
+
+<section class="answer" aria-label="Summary">
+<div class="card"><span class="lbl">Typical wind on this flight</span><span class="big" id="wSpeed" style="color:var(--wind)"></span><span id="wDir"></span></div>
+<div class="card"><span class="lbl">Thermals with a wind estimate</span><span class="big" id="nTh"></span><span id="nThSub" class="note"></span></div>
+<div class="card"><span class="lbl">Agreement with the flight computer</span><span class="big" id="fc"></span><span id="fcSub" class="note"></span></div>
+<div class="card"><span class="lbl">Sensor check</span><span class="big" id="sens"></span><span id="sensSub" class="note"></span></div>
+</section>
+
+<div class="grid2">
+<section class="card mapcard" aria-labelledby="mapH">
+<div class="head"><h2 id="mapH">Your flight and the wind in each thermal</h2>
+<div class="legend"><span>━ track</span><span style="color:var(--blue)">○ thermal (tap one)</span><span style="color:var(--wind)">━ wind, length = speed</span></div></div>
+<svg id="map" class="chart" role="img" aria-label="Map of the flight with wind arrows in each thermal"></svg>
+<p class="note" style="margin:8px 0 0">Arrows point where the wind blows to. North is up.</p>
+</section>
+<section class="card" aria-labelledby="thH" style="display:flex;flex-direction:column;gap:12px">
+<div><span class="lbl">Selected thermal</span><h2 id="thH" style="font-size:22px"></h2></div>
+<div class="stats"><div>Height<b id="sAlt"></b></div><div>Duration<b id="sDur"></b></div><div>Climb<b id="sClimb"></b></div></div>
+<div><div style="font-size:14px;font-weight:600;margin-bottom:6px">Wind method</div>
+<div class="seg" role="group" aria-label="Wind method" id="seg"></div>
+<p class="note" id="mName" style="margin:6px 0 0"></p></div>
+<div class="windbox"><svg width="84" height="84" viewBox="-44 -44 88 88" aria-hidden="true"><circle r="40" fill="var(--card)" stroke="var(--line)" stroke-width="2"/><text y="-27" text-anchor="middle" font-size="11" fill="currentColor">N</text><g id="needle"><line x1="0" y1="-28" x2="0" y2="20" stroke="var(--wind)" stroke-width="4" stroke-linecap="round"/><path d="M0 30 L-8 16 L8 16 Z" fill="var(--wind)"/></g></svg>
+<div><div class="big" id="sWind" style="color:var(--wind);font-size:32px"></div><div id="sFrom"></div></div></div>
+<div class="row"><span class="lbl">Flight computer</span><b id="sFC"></b></div>
+<div class="row"><span class="lbl">Airspeed calibration factor k</span><b id="sK"></b></div>
+</section>
+</div>
+
+<section class="card" aria-labelledby="altH">
+<div class="head"><h2 id="altH">Height through the flight</h2><div class="legend"><span style="color:var(--blue)">▮ thermals</span><span style="color:var(--bad)">▮ sensor alarm</span></div></div>
+<svg id="alt" class="chart" role="img" aria-label="Height over time with thermals and sensor alarms marked"></svg>
+<div class="legend" style="justify-content:space-between;margin-top:6px"><span id="tStart"></span><span id="tEnd"></span></div>
+</section>
+
+<section class="card" aria-labelledby="senH">
+<div class="head"><h2 id="senH">Sensor check</h2><span class="note">Rules from glider physics, the same as in the project</span></div>
+<ul class="issues" id="issues"></ul>
+</section>
+
+<section class="card" aria-labelledby="tabH">
+<div class="head"><h2 id="tabH">All thermals</h2><span class="note">Tap a row to show it on the map</span></div>
+<div class="scroll" style="max-height:520px;overflow-y:auto"><table><thead><tr><th>#</th><th>Time UTC</th><th>Height</th><th>Duration</th><th>Climb</th><th>Wind</th><th>From</th><th>Flight computer</th></tr></thead><tbody id="tbody"></tbody></table></div>
+</section>
+</div></main>
+
+<section style="padding:10px 0 48px"><div class="wrap">
+<h2 style="font-size:22px;margin-bottom:12px">How it works</h2>
+<div class="how">
+<div><b>1 · Read and clean</b>GPS fixes, heights and airspeed are read from the IGC file; broken fixes and engine running are removed.</div>
+<div><b>2 · Find the thermals</b>Where the glider keeps turning faster than 4°/s for at least 30 s and one full circle, it is circling in a thermal.</div>
+<div><b>3 · Work out the wind</b>Ground speed rises and falls as the glider circles. Fitting that wave, and the logged airspeed when present, gives the wind.</div>
+<div><b>4 · Check the sensors</b>Gaps, impossible jumps, frozen pressure height and frozen airspeed are flagged with simple physics rules.</div>
+</div>
+<p class="note" style="margin-top:14px">Tested on 14 real flights: with airspeed the wind error was about 0.5 m/s on test flights with a known wind. Each estimate comes from one thermal, so expect a few tenths of a m/s of scatter. This app is a simplified version of the research project at <a href="https://github.com/ajayvighnesh/glider-wind-anomaly">github.com/ajayvighnesh/glider-wind-anomaly</a>.</p>
+</div></section>

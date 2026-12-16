@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermal Wind</title>
+<meta name="claude:search" content="A web app for glider pilots: drop an IGC flight log and it finds the thermals, estimates the wind in each one and checks the logger's sensors for faults. Shows a map of the flight with wind arrows, a height chart, a thermal table and a plain-language sensor report. Everything runs in the browser; similar to a flight analysis tool or flight log viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F6F9,#0E1626);--card:light-dark(#FFFFFF,#16213A);--ink:light-dark(#14213D,#E8EDF5);--mute:light-dark(#4A5568,#A9B6CB);--line:light-dark(#E1E6EE,#2A3753);--navy:#14213D;--blue:light-dark(#1F66C1,#6AA7F0);--wind:light-dark(#B4620E,#F2A541);--ok:light-dark(#1D6B41,#6FD39C);--okbg:light-dark(#E3F3EA,#173A2A);--warn:light-dark(#8A4F08,#F5C27A);--warnbg:light-dark(#FDF0DC,#3D2C12);--bad:light-dark(#9B2C22,#F59C93);--badbg:light-dark(#FBE4E2,#43201D);--soft:light-dark(#F7F8FA,#1B2846)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-0.01em;margin:0}
+a{color:var(--blue)}button,input{font:inherit}
+button{min-height:44px;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button.primary{background:#1F66C1;border-color:#1F66C1;color:#fff}button:focus-visible,label:focus-within{outline:3px solid #6AA7F0;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--mute)}
+.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}
+pre,.scroll{overflow-x:auto}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
